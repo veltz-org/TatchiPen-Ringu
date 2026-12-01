@@ -112,7 +112,7 @@ public partial class MainWindow : Window
     /// </summary>
     public void ApplyThemeResources()
     {
-        bool light = _settings.ThemeMode == AppThemeMode.Light;
+        bool light = _settings.IsEffectiveAppLightTheme();
         var accent = ActionRingWindow.ParseHex(_settings.WheelAccentColorHex, Color.FromRgb(37, 116, 245));
         bool brightAccent = AppSettings.IsBrightHex(_settings.WheelAccentColorHex);
 
@@ -177,16 +177,42 @@ public partial class MainWindow : Window
 
     private void HighlightThemeButtons()
     {
-        if (BtnThemeDark is null || BtnThemeLight is null) return;
-        bool isLight = _settings.ThemeMode == AppThemeMode.Light;
         var accentBrush = (Brush)Resources["AccentBrush"];
         var accentFg = (Brush)Resources["AccentTextOnFill"];
         var mutedFg = (Brush)Resources["TextSecondary"];
 
-        BtnThemeDark.Background = !isLight ? accentBrush : Brushes.Transparent;
-        BtnThemeDark.Foreground = !isLight ? accentFg : mutedFg;
-        BtnThemeLight.Background = isLight ? accentBrush : Brushes.Transparent;
-        BtnThemeLight.Foreground = isLight ? accentFg : mutedFg;
+        void StyleTriple(Button? btnSys, Button? btnDark, Button? btnLight, AppThemeMode active)
+        {
+            if (btnSys is not null)
+            {
+                btnSys.Background = active == AppThemeMode.System ? accentBrush : Brushes.Transparent;
+                btnSys.Foreground = active == AppThemeMode.System ? accentFg : mutedFg;
+            }
+            if (btnDark is not null)
+            {
+                btnDark.Background = active == AppThemeMode.Dark ? accentBrush : Brushes.Transparent;
+                btnDark.Foreground = active == AppThemeMode.Dark ? accentFg : mutedFg;
+            }
+            if (btnLight is not null)
+            {
+                btnLight.Background = active == AppThemeMode.Light ? accentBrush : Brushes.Transparent;
+                btnLight.Foreground = active == AppThemeMode.Light ? accentFg : mutedFg;
+            }
+        }
+
+        StyleTriple(BtnThemeSystem, BtnThemeDark, BtnThemeLight, _settings.ThemeMode);
+        StyleTriple(BtnWheelThemeSystem, BtnWheelThemeDark, BtnWheelThemeLight, _settings.WheelThemeMode);
+    }
+
+    public void RefreshForSystemThemeChange()
+    {
+        if (_settings.ThemeMode == AppThemeMode.System || _settings.WheelThemeMode == AppThemeMode.System)
+        {
+            ApplyThemeResources();
+            RenderStyleStudioPreview();
+            RenderEditorPreview();
+            SettingsChanged?.Invoke();
+        }
     }
 
     private void ThemeMode_Click(object sender, RoutedEventArgs e)
@@ -198,6 +224,21 @@ public partial class MainWindow : Window
         _settings.ThemeMode = mode;
         _settings.Save();
         ApplyThemeResources();
+        RenderStyleStudioPreview();
+        RenderEditorPreview();
+        SettingsChanged?.Invoke();
+    }
+
+    private void WheelThemeMode_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn || btn.Tag is not string tag) return;
+        if (!Enum.TryParse<AppThemeMode>(tag, out var mode)) return;
+        if (_settings.WheelThemeMode == mode) return;
+
+        _settings.WheelThemeMode = mode;
+        _settings.Save();
+        HighlightThemeButtons();
+        HighlightActiveWheelStyleCard();
         RenderStyleStudioPreview();
         RenderEditorPreview();
         SettingsChanged?.Invoke();
@@ -268,7 +309,11 @@ public partial class MainWindow : Window
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (msg is Win32.WM_POINTERENTER or Win32.WM_POINTERUPDATE or Win32.WM_POINTERDOWN or Win32.WM_POINTERUP or Win32.WM_POINTERLEAVE)
+        if (msg == Win32.WM_SETTINGCHANGE)
+        {
+            Dispatcher.BeginInvoke(RefreshForSystemThemeChange);
+        }
+        else if (msg is Win32.WM_POINTERENTER or Win32.WM_POINTERUPDATE or Win32.WM_POINTERDOWN or Win32.WM_POINTERUP or Win32.WM_POINTERLEAVE)
         {
             if (IsVisible && _activePageIndex == 1)
             {
@@ -342,6 +387,8 @@ public partial class MainWindow : Window
             ChkAutoKeyboardText.IsChecked = _settings.AutoOpenCompactKeyboardOnText;
             ChkFallbackHotkey.IsChecked = _settings.EnableFallbackHotkey;
             ChkAutoCheckUpdates.IsChecked = _settings.AutoCheckUpdatesOnStartup;
+            if (TxtGeminiAutoSaveFolder is not null)
+                TxtGeminiAutoSaveFolder.Text = _settings.ResolveGeminiAutoSaveFolder();
 
             CmbActivationMode.SelectedIndex = _settings.ActivationMode switch
             {
@@ -495,7 +542,8 @@ public partial class MainWindow : Window
 
     private void ResetWheelStyle_Click(object sender, RoutedEventArgs e)
     {
-        _settings.ThemeMode = AppThemeMode.Dark;
+        _settings.ThemeMode = AppThemeMode.System;
+        _settings.WheelThemeMode = AppThemeMode.System;
         _settings.WheelStyle = WheelVisualStyle.MinimalOpen;
         _settings.WheelAccentColorHex = "#2574F5";
         _settings.RingScale = 1.05;
@@ -541,8 +589,13 @@ public partial class MainWindow : Window
             WheelVisualStyle.PrecisionDials => "Precision Dials",
             _ => "Icon Signature"
         };
-        string themeLabel = _settings.ThemeMode == AppThemeMode.Light ? "Light" : "Dark";
-        LblActiveStyleSummary.Text = $"{styleName}  •  {themeLabel} Mode  •  {_settings.RingScale:0.00}x";
+        string themeLabel = _settings.WheelThemeMode switch
+        {
+            AppThemeMode.System => _settings.IsEffectiveWheelLightTheme() ? "System (Light)" : "System (Dark)",
+            AppThemeMode.Light => "Light",
+            _ => "Dark"
+        };
+        LblActiveStyleSummary.Text = $"{styleName}  •  {themeLabel}  •  {_settings.RingScale:0.00}x";
     }
 
     private void RenderStyleStudioPreview()
@@ -1839,6 +1892,44 @@ public partial class MainWindow : Window
             LstAllowedApps.ItemsSource = null;
             LstAllowedApps.ItemsSource = _settings.AllowedProcessNames;
         }
+    }
+
+    private void GeminiAutoSaveFolder_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (_suppressUiEvents || TxtGeminiAutoSaveFolder is null) return;
+        string raw = TxtGeminiAutoSaveFolder.Text.Trim();
+        if (InputSanitizer.TryValidateAutoSaveFolder(raw, out var normalized, out _))
+        {
+            _settings.GeminiAutoSaveFolder = normalized;
+            TxtGeminiAutoSaveFolder.Text = normalized;
+            _settings.Save();
+        }
+        else
+        {
+            TxtGeminiAutoSaveFolder.Text = _settings.ResolveGeminiAutoSaveFolder();
+        }
+    }
+
+    private void BrowseGeminiAutoSaveFolder_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.OpenFolderDialog
+        {
+            Title = "Choose Gemini Silent Auto-Save Folder for Xournal++ Notes",
+            InitialDirectory = GeminiHelperService.ResolveAndEnsureAutoSaveFolder(_settings.GeminiAutoSaveFolder)
+        };
+        if (dlg.ShowDialog(this) == true && InputSanitizer.TryValidateAutoSaveFolder(dlg.FolderName, out var normalized, out _))
+        {
+            _settings.GeminiAutoSaveFolder = normalized;
+            TxtGeminiAutoSaveFolder.Text = normalized;
+            _settings.Save();
+        }
+    }
+
+    private void ResetGeminiAutoSaveFolder_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.GeminiAutoSaveFolder = "";
+        _settings.Save();
+        TxtGeminiAutoSaveFolder.Text = _settings.ResolveGeminiAutoSaveFolder();
     }
 
     private void RemoveAllowedApp_Click(object sender, RoutedEventArgs e)

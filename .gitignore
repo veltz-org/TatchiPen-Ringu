@@ -22,10 +22,17 @@ TestResults/
 .tmp.driveupload/
 **/.tmp.drivedownload/
 **/.tmp.driveupload/
+.tmp.drive*/
+**/.tmp.drive*/
 *.tmp.drivedownload
 *.tmp.driveupload
+*.tmp.drive*
 .tmp.drive*
 **/.tmp.drive*
+.gd
+.gd/
+**/.gd
+**/.gd/
 *.gdoc
 *.gsheet
 *.gslides
@@ -33,7 +40,8 @@ TestResults/
 *.gform
 *.gshortcut
 *.gsite
-.gd
+*.gmap
+*.glink
 
 # Windows / macOS Explorer & cloud sync metadata
 desktop.ini
@@ -41,7 +49,12 @@ Desktop.ini
 **/desktop.ini
 **/Desktop.ini
 Thumbs.db
+**/Thumbs.db
 ehthumbs.db
 .DS_Store
+**/.DS_Store
 Icon?
 ~$*
+**/~$*
+.Trash-*
+$RECYCLE.BIN/

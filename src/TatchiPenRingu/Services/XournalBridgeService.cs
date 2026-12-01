@@ -24,6 +24,8 @@ public sealed class XournalState
     public int Page { get; set; } = 1;
     public int PageCount { get; set; } = 1;
     public string PageBg { get; set; } = "";
+    public string XoppFilename { get; set; } = "";
+    public string SavedPath { get; set; } = "";
     public bool BridgeResponded { get; set; }
 }
 
@@ -70,7 +72,7 @@ public sealed class XournalBridgeService
                 return true;
             }
 
-            if (cmd is "sync" or "restore_viewport")
+            if (cmd is "sync" or "restore_viewport" or "silent_save")
                 return false;
 
             AppLogger.Warn($"TatchiPenRinguBridge did not ack '{cmd}' after retry; using built-in Xournal++ shortcut fallback.");

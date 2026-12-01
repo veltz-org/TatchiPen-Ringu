@@ -6,7 +6,7 @@ public static class AppPaths
 {
     public const string AppDisplayName = "TatchiPen Ringu";
     public const string AppInternalName = "TatchiPenRingu";
-    public const string CurrentVersion = "2.0.0";
+    public const string CurrentVersion = "2.1.0";
     public const string GitHubOwner = "veltz-org";
     public const string GitHubRepo = "TatchiPen-Ringu";
     public const string GitHubRepoUrl = $"https://github.com/{GitHubOwner}/{GitHubRepo}";
@@ -35,6 +35,7 @@ public static class AppPaths
     public static string XournalSettingsFile => Path.Combine(XournalConfigDir, "settings.xml");
     public static string XournalPluginsDir => Path.Combine(XournalConfigDir, "plugins");
     public static string XournalBridgePluginDir => Path.Combine(XournalPluginsDir, "TatchiPenRinguBridge");
+    public static string DefaultXournalAutoSaveDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Xournal");
 
     public static void EnsureDirectories()
     {

@@ -1,6 +1,4 @@
-using System.Windows;
 using System.Windows.Interop;
-using System.Windows.Media;
 using System.Windows.Threading;
 using TatchiPenRingu.Core;
 using TatchiPenRingu.Native;
@@ -8,20 +6,20 @@ using TatchiPenRingu.Native;
 namespace TatchiPenRingu.Services;
 
 /// <summary>
-/// Event-driven, Zero-Admin, Zero-Snap-Back PT_TOUCH input shield for Pen Lock.
-/// - Covers ONLY Xournal++'s client canvas area (never the titlebar, taskbar, or other apps) while Pen Lock is ON.
-/// - Whenever the stylus is NOT hovering (!penInRange) and the user is not actively moving a mouse,
-///   absorbs all PT_TOUCH finger scrolling and pinch-zooming BEFORE Xournal++ ever receives them (ZERO snap-back!).
-/// - The instant the stylus comes within hover range (~15mm above screen), immediately flips WS_EX_TRANSPARENT ON
-///   (<0.05ms) so PT_PEN writing, toolbar taps, and moving/rotating Xournal++'s Setsquare & Compass rulers
-///   pass straight through at full native smoothness!
-/// - Zero background polling timers: tracks Xournal++ window bounds via Win32 EVENT_OBJECT_LOCATIONCHANGE only.
+/// Event-driven, Zero-Admin, Zero-Snap-Back PT_TOUCH input shield for Pen Lock:
+/// - Uses a native Win32 WS_EX_LAYERED HwndSource with SetLayeredWindowAttributes(LWA_ALPHA, bAlpha=1):
+///   every single pixel over Xournal++'s client canvas is 100% solid to PT_TOUCH hit-testing from frame 0
+///   while visually invisible (alpha 1/255) and using ZERO WPF GPU/render surfaces and ZERO polling timers!
+/// - Whenever the stylus is NOT hovering (!penInRange) and no real mouse is moving, intercepts and swallows
+///   ALL 1-finger scroll &amp; 2-finger pinch-zoom PT_TOUCH messages BEFORE Xournal++ ever receives them (ZERO jump-back!).
+/// - The instant the stylus enters hover range (~15mm above glass), flips WS_EX_TRANSPARENT ON in &lt;0.05ms
+///   so PT_PEN writing, toolbar taps, and moving/rotating Xournal++'s Setsquare &amp; Compass rulers work 100% natively!
 /// </summary>
 public sealed class TouchShieldWindow : IDisposable
 {
     private readonly Dispatcher _dispatcher;
     private readonly Win32.WinEventDelegate _locationEventProc;
-    private Window? _window;
+    private HwndSource? _hwndSource;
     private IntPtr _hwnd;
     private IntPtr _targetXournalHwnd;
     private IntPtr _locationHook;
@@ -49,12 +47,12 @@ public sealed class TouchShieldWindow : IDisposable
         _dispatcher.BeginInvoke(() =>
         {
             if (_disposed || !Win32.IsWindow(xournalHwnd)) return;
-            EnsureWindowCreated();
+            EnsureNativeShieldCreated();
             _targetXournalHwnd = xournalHwnd;
             _active = true;
             InstallLocationHook(xournalHwnd);
             SyncBoundsToTarget();
-            ApplyPassThroughState();
+            ApplyPassThroughStateFast();
         });
     }
 
@@ -65,13 +63,9 @@ public sealed class TouchShieldWindow : IDisposable
         if (_disposed) return;
 
         if (_dispatcher.CheckAccess())
-        {
             DeactivateOnUiThread();
-        }
         else
-        {
             _dispatcher.BeginInvoke(DeactivateOnUiThread);
-        }
     }
 
     public void DeactivateSync()
@@ -98,8 +92,6 @@ public sealed class TouchShieldWindow : IDisposable
         if (_penInRange == inRange) return;
         _penInRange = inRange;
         if (!_active || _disposed) return;
-
-        // Flip WS_EX_TRANSPARENT immediately (thread-safe Win32 call for sub-millisecond stylus handoff!)
         ApplyPassThroughStateFast();
     }
 
@@ -116,9 +108,7 @@ public sealed class TouchShieldWindow : IDisposable
         _mousePassThroughUntilMs = nowMs + 750;
         if (!_active || _disposed) return;
         if (!_isCurrentlyTransparent)
-        {
             ApplyPassThroughStateFast();
-        }
     }
 
     private void DeactivateOnUiThread()
@@ -130,35 +120,31 @@ public sealed class TouchShieldWindow : IDisposable
         }
     }
 
-    private void EnsureWindowCreated()
+    private void EnsureNativeShieldCreated()
     {
-        if (_window is not null) return;
+        if (_hwndSource is not null && _hwnd != IntPtr.Zero && Win32.IsWindow(_hwnd))
+            return;
 
-        _window = new Window
+        const int WS_POPUP = unchecked((int)0x80000000);
+        int exStyle = Win32.WS_EX_NOACTIVATE | Win32.WS_EX_TOOLWINDOW | Win32.WS_EX_TOPMOST | Win32.WS_EX_LAYERED;
+
+        var p = new HwndSourceParameters("TatchiPen Ringu PT_TOUCH Shield")
         {
-            Title = "TatchiPen Ringu Touch Guard",
-            WindowStyle = WindowStyle.None,
-            AllowsTransparency = true,
-            Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)), // Alpha=1 intercepts PT_TOUCH while 100% visually invisible
-            ShowInTaskbar = false,
-            ShowActivated = false,
-            Topmost = true,
-            ResizeMode = ResizeMode.NoResize,
             Width = 10,
             Height = 10,
-            Left = -32000,
-            Top = -32000
+            PositionX = -32000,
+            PositionY = -32000,
+            WindowStyle = WS_POPUP,
+            ExtendedWindowStyle = exStyle,
+            UsesPerPixelOpacity = false
         };
 
-        var helper = new WindowInteropHelper(_window);
-        _hwnd = helper.EnsureHandle();
+        _hwndSource = new HwndSource(p);
+        _hwnd = _hwndSource.Handle;
+        _hwndSource.AddHook(WndProc);
 
-        int ex = Win32.GetWindowLong(_hwnd, Win32.GWL_EXSTYLE);
-        ex |= Win32.WS_EX_NOACTIVATE | Win32.WS_EX_TOOLWINDOW | Win32.WS_EX_TOPMOST | Win32.WS_EX_LAYERED;
-        Win32.SetWindowLong(_hwnd, Win32.GWL_EXSTYLE, ex);
-
-        var src = HwndSource.FromHwnd(_hwnd);
-        src?.AddHook(WndProc);
+        // Alpha=1/255 guarantees EVERY pixel is 100% solid to PT_TOUCH hit-testing while completely invisible!
+        Win32.SetLayeredWindowAttributes(_hwnd, 0, 1, Win32.LWA_ALPHA);
     }
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -171,7 +157,6 @@ public sealed class TouchShieldWindow : IDisposable
 
         if (msg == Win32.WM_NCHITTEST)
         {
-            // Extra safety: if pen is in range, ring is open, or extra info is explicitly pen/real mouse -> pass straight through!
             if (_penInRange || _ringVisible || Environment.TickCount64 < _mousePassThroughUntilMs)
             {
                 handled = true;
@@ -189,14 +174,14 @@ public sealed class TouchShieldWindow : IDisposable
             return new IntPtr(Win32.HTCLIENT);
         }
 
-        // Silently swallow PT_TOUCH finger touches and gestures before they ever reach Xournal++!
+        // Intercept & swallow ALL PT_TOUCH single-finger scroll & multi-touch pinch-zoom messages before Xournal++!
         if (msg is Win32.WM_POINTERENTER or Win32.WM_POINTERUPDATE or Win32.WM_POINTERDOWN
             or Win32.WM_POINTERUP or Win32.WM_POINTERLEAVE or Win32.WM_POINTERCAPTURECHANGED)
         {
             uint pointerId = Win32.GetPointerIdFromWParam(wParam);
             if (Win32.GetPointerType(pointerId, out int pointerType) && Win32.IsStrictlyPenPointerType(pointerType))
             {
-                // Stylus arrived before HID InRange flipped — immediately go transparent!
+                // Stylus arrived slightly ahead of HID InRange — immediately flip transparent!
                 _penInRange = true;
                 ApplyPassThroughStateFast();
             }
@@ -212,18 +197,6 @@ public sealed class TouchShieldWindow : IDisposable
         }
 
         return IntPtr.Zero;
-    }
-
-    private void ApplyPassThroughState()
-    {
-        if (_hwnd == IntPtr.Zero || !Win32.IsWindow(_hwnd)) return;
-        if (!_active)
-        {
-            Win32.ShowWindow(_hwnd, Win32.SW_HIDE);
-            return;
-        }
-
-        ApplyPassThroughStateFast();
     }
 
     private void ApplyPassThroughStateFast()
@@ -259,6 +232,10 @@ public sealed class TouchShieldWindow : IDisposable
         if (!Win32.ClientToScreen(_targetXournalHwnd, ref topLeft))
             return;
 
+        // Keep shield behind the radial wheel if the wheel is currently open
+        uint flags = Win32.SWP_NOACTIVATE | Win32.SWP_SHOWWINDOW;
+        if (_ringVisible) flags |= Win32.SWP_NOZORDER;
+
         Win32.SetWindowPos(
             _hwnd,
             Win32.HWND_TOPMOST,
@@ -266,7 +243,7 @@ public sealed class TouchShieldWindow : IDisposable
             topLeft.Y,
             clientRect.Width,
             clientRect.Height,
-            Win32.SWP_NOACTIVATE | Win32.SWP_SHOWWINDOW);
+            flags);
     }
 
     private void InstallLocationHook(IntPtr targetHwnd)
@@ -308,11 +285,12 @@ public sealed class TouchShieldWindow : IDisposable
         DeactivateSync();
         try
         {
-            if (_window is not null)
+            if (_hwndSource is not null)
             {
-                if (_dispatcher.CheckAccess()) _window.Close();
-                else _dispatcher.BeginInvoke(() => { try { _window?.Close(); } catch { } });
-                _window = null;
+                if (_dispatcher.CheckAccess()) _hwndSource.Dispose();
+                else _dispatcher.BeginInvoke(() => { try { _hwndSource?.Dispose(); } catch { } });
+                _hwndSource = null;
+                _hwnd = IntPtr.Zero;
             }
         }
         catch { }

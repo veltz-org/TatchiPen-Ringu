@@ -49,10 +49,14 @@ public static class Win32
     public const int WM_SYSKEYUP = 0x0105;
 
     // Raw input & window messages
+    public const int WM_SETTINGCHANGE = 0x001A;
     public const int WM_INPUT = 0x00FF;
+    public const int WM_SIZING = 0x0214;
+    public const int WM_ENTERSIZEMOVE = 0x0231;
     public const int WM_HOTKEY = 0x0312;
     public const int WM_MOUSEACTIVATE = 0x0021;
     public const int WM_NCHITTEST = 0x0084;
+    public const uint LWA_ALPHA = 0x00000002;
     public const int MA_NOACTIVATE = 3;
     public const int HTTRANSPARENT = -1;
     public const int HTCLIENT = 1;
@@ -732,6 +736,22 @@ public static class Win32
         catch { }
 
         return (mi.rcWork, scaleX, scaleY);
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint crKey, byte bAlpha, uint dwFlags);
+
+    public static bool IsWindowsSystemLightTheme()
+    {
+        try
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
+                @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", writable: false);
+            if (key?.GetValue("AppsUseLightTheme") is int v)
+                return v != 0;
+        }
+        catch { }
+        return false; // Default safely to Dark if key unavailable
     }
 
     public static string FormatHidUsageName(ushort usage) => usage switch

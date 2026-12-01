@@ -15,14 +15,15 @@ public static partial class InputSanitizer
     private static readonly HashSet<string> AllowedXournalCommands = new(StringComparer.OrdinalIgnoreCase)
     {
         "pen", "pen_color", "pen_size", "pen_line_style", "toggle_pen_fill",
-        "highlighter", "highlighter_size",
+        "highlighter", "highlighter_size", "toggle_highlighter_fill",
+        "laser_pen", "image", "select_pdf_text",
         "eraser", "eraser_mode", "eraser_size",
         "draw_line", "draw_rect", "draw_ellipse", "draw_arrow", "draw_double_arrow", "draw_spline", "draw_coords", "draw_shape_rec",
         "setsquare", "compass", "toggle_grid_snap", "toggle_rot_snap",
         "select_rect", "select_lasso", "select_object", "select_all", "vertical_space", "hand",
         "text", "latex",
         "undo", "redo", "cut", "copy", "paste", "delete_selection",
-        "save", "export_pdf", "toggle_fullscreen",
+        "save", "silent_save", "export_pdf", "toggle_fullscreen",
         "page_new_after", "page_new_before", "page_duplicate", "page_move_up", "page_move_down", "page_delete",
         "page_prev", "page_next", "toggle_sidebar", "page_bg",
         "layer_new", "layer_next", "layer_prev",
@@ -156,6 +157,18 @@ public static partial class InputSanitizer
             return false;
         }
 
+        if (cmd.Trim().Equals("silent_save", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!string.IsNullOrWhiteSpace(arg1) && !TryValidateAutoSaveFolder(arg1, out _, out error))
+                return false;
+            if (!IsSafeBridgeArg(arg2))
+            {
+                error = "Silent save filename prefix contains invalid characters.";
+                return false;
+            }
+            return true;
+        }
+
         if (!IsSafeBridgeArg(arg1) || !IsSafeBridgeArg(arg2))
         {
             error = "Xournal++ command argument contains invalid characters.";
@@ -163,6 +176,41 @@ public static partial class InputSanitizer
         }
 
         return true;
+    }
+
+    public static bool TryValidateAutoSaveFolder(string? rawFolder, out string normalized, out string error)
+    {
+        normalized = "";
+        error = "";
+        if (string.IsNullOrWhiteSpace(rawFolder))
+        {
+            normalized = AppPaths.DefaultXournalAutoSaveDir;
+            return true;
+        }
+
+        string trimmed = rawFolder.Trim();
+        if (trimmed.Length > 260 || trimmed.IndexOfAny(ShellDangerChars) >= 0 || trimmed.Contains("..", StringComparison.Ordinal))
+        {
+            error = "Auto-save folder path contains invalid characters or traversal segments.";
+            return false;
+        }
+
+        try
+        {
+            string full = Path.GetFullPath(trimmed);
+            if (!Path.IsPathRooted(full))
+            {
+                error = "Auto-save folder must be an absolute path.";
+                return false;
+            }
+            normalized = full;
+            return true;
+        }
+        catch
+        {
+            error = "Auto-save folder path is malformed.";
+            return false;
+        }
     }
 
     public static bool IsSafeBridgeArg(string? arg)

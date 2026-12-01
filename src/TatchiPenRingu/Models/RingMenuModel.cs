@@ -236,7 +236,7 @@ public static class RingGeometry
 
         void TryCandidate(double centerDeg, double innerR, double outerR, bool isInnerFold, double preferencePenalty)
         {
-            var slots = BuildConcentricArcSlots(ringCenterX, ringCenterY, centerDeg, subCount, innerR, outerR, isInnerFold);
+            var slots = BuildConcentricArcSlots(ringCenterX, ringCenterY, centerDeg, subCount, innerR, outerR, isInnerFold, scale);
             double clip = MeasureClip(slots);
             double score = clip * 1000.0 + preferencePenalty;
             if (score < bestScore)
@@ -284,7 +284,7 @@ public static class RingGeometry
             }
         }
 
-        return best ?? BuildConcentricArcSlots(ringCenterX, ringCenterY, parentAngleDeg, subCount, innerFoldInnerR, innerFoldOuterR, isInnerFold: true);
+        return best ?? BuildConcentricArcSlots(ringCenterX, ringCenterY, parentAngleDeg, subCount, innerFoldInnerR, innerFoldOuterR, isInnerFold: true, scale);
     }
 
     private static List<SubArcSlot> BuildConcentricArcSlots(
@@ -294,20 +294,53 @@ public static class RingGeometry
         int count,
         double innerR,
         double outerR,
-        bool isInnerFold)
+        bool isInnerFold,
+        double scale = 1.0)
     {
         var list = new List<SubArcSlot>(count);
-        double midR = (innerR + outerR) * 0.5;
-        double gapDeg = isInnerFold ? (count >= 7 ? 2.6 : 3.4) : 1.8;
 
-        // Target comfortable stylus chord width (~46–54 DIPs on outer bands; full comfortable arc inside inner cavity)
-        double targetChord = isInnerFold ? 44.0 : 52.0;
+        // Smart 2-Tier Concentric Auto-Spacing for large sub-menus (> 7 items, e.g. 12-color Xournal++ palette or Manage & Layers!):
+        // Splits cleanly across two adjacent spacious concentric arcs so every single stylus target stays large & effortless to hit!
+        if (!isInnerFold && count > 7)
+        {
+            int tier1Count = (count + 1) / 2;
+            int tier2Count = count - tier1Count;
+            double bandThickness = Math.Max(42.0 * scale, outerR - innerR);
+            double tier2Inner = outerR + 6.0 * scale;
+            double tier2Outer = tier2Inner + Math.Max(42.0 * scale, bandThickness * 0.96);
+
+            AppendArcRow(list, cx, cy, centerDeg, tier1Count, innerR, outerR, isInnerFold: false, scale);
+            AppendArcRow(list, cx, cy, centerDeg, tier2Count, tier2Inner, tier2Outer, isInnerFold: false, scale);
+            return list;
+        }
+
+        AppendArcRow(list, cx, cy, centerDeg, count, innerR, outerR, isInnerFold, scale);
+        return list;
+    }
+
+    private static void AppendArcRow(
+        List<SubArcSlot> list,
+        double cx,
+        double cy,
+        double centerDeg,
+        int count,
+        double innerR,
+        double outerR,
+        bool isInnerFold,
+        double scale)
+    {
+        if (count <= 0) return;
+        double midR = (innerR + outerR) * 0.5;
+        double gapDeg = isInnerFold ? (count >= 7 ? 2.6 : 3.4) : 1.9;
+
+        // Target comfortable stylus chord width (~48–54 DIPs on outer bands; comfortable arc inside inner cavity)
+        double targetChord = (isInnerFold ? 44.0 : 52.0) * scale;
         double naturalStepDeg = (targetChord / Math.Max(30.0, midR)) * (180.0 / Math.PI);
-        double minStepDeg = isInnerFold ? 38.0 : 14.5;
-        double maxStepDeg = isInnerFold ? 56.0 : 24.0;
+        double minStepDeg = isInnerFold ? 38.0 : 14.0;
+        double maxStepDeg = isInnerFold ? 56.0 : 24.5;
         double stepDeg = Math.Clamp(naturalStepDeg, minStepDeg, maxStepDeg);
 
-        double maxTotalSpan = isInnerFold ? 354.0 : 228.0;
+        double maxTotalSpan = isInnerFold ? 354.0 : 216.0;
         if (count * stepDeg > maxTotalSpan)
             stepDeg = maxTotalSpan / count;
 
@@ -327,8 +360,6 @@ public static class RingGeometry
             double ay = cy + midR * Math.Sin(rad);
             list.Add(new SubArcSlot(slotCenter, slotStart, slotEnd, innerR, outerR, ax, ay, isInnerFold));
         }
-
-        return list;
     }
 
     public static Point2D ClampRingCenter(

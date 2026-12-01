@@ -11,14 +11,16 @@
         ShowInTaskbar="False"
         ShowActivated="False"
         ResizeMode="NoResize"
+        IsManipulationEnabled="False"
         SnapsToDevicePixels="True"
         UseLayoutRounding="True">
     <!--
         Strictly stylus/pen-only overlay: all pointer filtering happens inside native WndProc
         (PT_PEN / Windows Ink pen signature ONLY). Regular mouse clicks and finger touches are completely ignored.
+        Wheel rescaling / pinch-resize on the wheel itself is permanently disabled.
     -->
-    <Grid x:Name="RootBackdrop" Background="#01000000">
-        <Canvas x:Name="RingCanvas" IsHitTestVisible="False">
+    <Grid x:Name="RootBackdrop" Background="#01000000" IsManipulationEnabled="False">
+        <Canvas x:Name="RingCanvas" IsHitTestVisible="False" IsManipulationEnabled="False">
             <Canvas x:Name="MainRingLayer" IsHitTestVisible="False" />
             <Canvas x:Name="ExitingSubRingLayer" IsHitTestVisible="False" />
             <Canvas x:Name="SubRingLayer" IsHitTestVisible="False" />

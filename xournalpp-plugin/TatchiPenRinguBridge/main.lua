@@ -6,6 +6,7 @@ local BRIDGE_DIR = nil
 local CMD_FILE = nil
 local ACK_FILE = nil
 local ACK_TMP = nil
+local LAST_SAVED_PATH = ""
 
 local function initPaths()
   if BRIDGE_DIR ~= nil then return end
@@ -31,7 +32,7 @@ function initUi()
   -- Never query ActionDatabase/ToolInfo during initUi() (Control::Control hasn't constructed ActionDatabase yet).
   local f = io.open(ACK_TMP, "w")
   if f then
-    f:write('{"nonce":"init","ok":true,"error":"","tool":"unknown","color":-1,"penColor":-1,"penSize":"","highlighterColor":-1,"eraserType":"","eraserSize":"","drawingType":"","sidebarVisible":false,"zoom":1.0,"page":1,"pageCount":1,"pageBg":""}')
+    f:write('{"nonce":"init","ok":true,"error":"","tool":"unknown","color":-1,"penColor":-1,"penSize":"","highlighterColor":-1,"eraserType":"","eraserSize":"","drawingType":"","sidebarVisible":false,"zoom":1.0,"page":1,"pageCount":1,"pageBg":"","xoppFilename":"","savedPath":""}')
     f:close()
     local ok = pcall(app.glib_rename, ACK_TMP, ACK_FILE)
     if not ok then
@@ -65,7 +66,8 @@ local function readActiveState()
     zoom = 1.0,
     page = 1,
     pageCount = 1,
-    pageBg = ""
+    pageBg = "",
+    xoppFilename = ""
   }
 
   local okActive, active = pcall(app.getToolInfo, "active")
@@ -113,6 +115,7 @@ local function readActiveState()
   local okDoc, doc = pcall(app.getDocumentStructure)
   if okDoc and type(doc) == "table" then
     if type(doc["currentPage"]) == "number" then state.page = math.floor(doc["currentPage"]) end
+    if type(doc["xoppFilename"]) == "string" then state.xoppFilename = doc["xoppFilename"] end
     if type(doc["pages"]) == "table" then
       state.pageCount = #doc["pages"]
       local curPage = doc["pages"][state.page]
@@ -129,7 +132,7 @@ function writeStateAck(nonce, ok, errMsg)
   initPaths()
   local st = readActiveState()
   local payload = string.format(
-    '{"nonce":"%s","ok":%s,"error":"%s","tool":"%s","color":%d,"penColor":%d,"penSize":"%s","highlighterColor":%d,"eraserType":"%s","eraserSize":"%s","drawingType":"%s","sidebarVisible":%s,"zoom":%.4f,"page":%d,"pageCount":%d,"pageBg":"%s"}',
+    '{"nonce":"%s","ok":%s,"error":"%s","tool":"%s","color":%d,"penColor":%d,"penSize":"%s","highlighterColor":%d,"eraserType":"%s","eraserSize":"%s","drawingType":"%s","sidebarVisible":%s,"zoom":%.4f,"page":%d,"pageCount":%d,"pageBg":"%s","xoppFilename":"%s","savedPath":"%s"}',
     jsonEscape(nonce),
     ok and "true" or "false",
     jsonEscape(errMsg),
@@ -145,7 +148,9 @@ function writeStateAck(nonce, ok, errMsg)
     st.zoom,
     st.page,
     st.pageCount,
-    jsonEscape(st.pageBg)
+    jsonEscape(st.pageBg),
+    jsonEscape(st.xoppFilename),
+    jsonEscape(LAST_SAVED_PATH)
   )
 
   local f = io.open(ACK_TMP, "w")
@@ -199,6 +204,7 @@ local function mapSize(name)
 end
 
 local function applyColor(toolName, colorNum)
+  -- Set both tool-specific color AND active GTK tool-color state so color switching never silently sticks
   pcall(app.changeToolColor, { color = colorNum, tool = toolName, selection = true })
   pcall(app.changeActionState, "tool-color", colorNum)
 end
@@ -212,7 +218,16 @@ local function toggleBooleanAction(actionName)
   end
 end
 
+local function extractStem(filePath)
+  if not filePath or filePath == "" then return "" end
+  local base = filePath:match("([^\\/]+)$") or filePath
+  local stem = base:gsub("%.%w+$", "")
+  return stem
+end
+
 local function dispatch(cmd, arg1, arg2)
+  LAST_SAVED_PATH = ""
+
   if cmd == "pen" then
     app.changeActionState("select-tool", app.C.Tool_pen)
     clearDrawingTypes()
@@ -251,6 +266,23 @@ local function dispatch(cmd, arg1, arg2)
     app.changeActionState("select-tool", app.C.Tool_highlighter)
     app.changeActionState("tool-highlighter-size", sz)
     pcall(app.changeActionState, "tool-size", sz)
+    return true
+  elseif cmd == "toggle_highlighter_fill" then
+    app.changeActionState("select-tool", app.C.Tool_highlighter)
+    toggleBooleanAction("tool-highlighter-fill")
+    return true
+
+  elseif cmd == "laser_pen" then
+    local laserConst = app.C.Tool_laserPointerPen or app.C.Tool_pen
+    app.changeActionState("select-tool", laserConst)
+    return true
+  elseif cmd == "image" then
+    local imgConst = app.C.Tool_image or app.C.Tool_selectObject
+    app.changeActionState("select-tool", imgConst)
+    return true
+  elseif cmd == "select_pdf_text" then
+    local pdfTxt = app.C.Tool_selectPdfTextLinear or app.C.Tool_selectRect
+    app.changeActionState("select-tool", pdfTxt)
     return true
 
   elseif cmd == "eraser" then
@@ -298,11 +330,9 @@ local function dispatch(cmd, arg1, arg2)
     enableDrawingType("tool-draw-shape-recognizer")
     return true
   elseif cmd == "setsquare" then
-    -- Stateful boolean action in Xournal++ 1.3.8 (ActionProperties<Action::SETSQUARE>)
     toggleBooleanAction("setsquare")
     return true
   elseif cmd == "compass" then
-    -- Stateful boolean action in Xournal++ 1.3.8 (ActionProperties<Action::COMPASS>)
     toggleBooleanAction("compass")
     return true
   elseif cmd == "toggle_grid_snap" then
@@ -363,6 +393,40 @@ local function dispatch(cmd, arg1, arg2)
   elseif cmd == "save" then
     app.activateAction("save")
     return true
+  elseif cmd == "silent_save" then
+    -- 100% Silent, Zero-Dialog Auto-Save to configured folder (default Documents\Xournal):
+    -- 1) If the document already has a saved .xopp path, save it silently in place (no Save As dialog!).
+    -- 2) Export a fresh full-background PDF into the target folder (auto-named cleanly if untitled!)
+    --    via app.export({ outputFile = ... }) which NEVER blocks on a Save As or confirmation dialog!
+    local targetDir = (arg1 and arg1 ~= "") and arg1 or ""
+    local fallbackStem = (arg2 and arg2 ~= "") and arg2 or ("Note_" .. os.date("%Y-%m-%d_%H-%M-%S"))
+    local xoppName = ""
+    local okDoc, doc = pcall(app.getDocumentStructure)
+    if okDoc and type(doc) == "table" and type(doc["xoppFilename"]) == "string" then
+      xoppName = doc["xoppFilename"]
+    end
+
+    if xoppName ~= "" then
+      pcall(app.activateAction, "save")
+      LAST_SAVED_PATH = xoppName
+    end
+
+    if targetDir ~= "" and type(app.export) == "function" then
+      local stem = extractStem(xoppName)
+      if stem == "" then stem = fallbackStem end
+      local sep = (targetDir:sub(-1) == "\\" or targetDir:sub(-1) == "/") and "" or "\\"
+      local outPdf = targetDir .. sep .. stem .. ".pdf"
+      local okExp, expErr = pcall(app.export, { outputFile = outPdf, background = "all" })
+      if okExp then
+        LAST_SAVED_PATH = outPdf
+        return true
+      else
+        if xoppName ~= "" then return true end
+        return false, tostring(expErr)
+      end
+    end
+
+    return xoppName ~= ""
   elseif cmd == "export_pdf" then
     app.activateAction("export-as-pdf")
     return true
@@ -408,7 +472,6 @@ local function dispatch(cmd, arg1, arg2)
     return true
   elseif cmd == "page_bg" then
     if arg1 and arg1 ~= "" then
-      -- Normalize legacy "isograph" alias to valid Xournal++ 1.3.8 format "isodotted"
       local bg = arg1 == "isograph" and "isodotted" or arg1
       app.changeCurrentPageBackground(bg)
       return true
@@ -416,7 +479,6 @@ local function dispatch(cmd, arg1, arg2)
     return false, "missing bg type"
 
   elseif cmd == "zoom_fit" then
-    -- Snap cleanly to page width/fit, then immediately release sticky zoom-fit mode so manual pinch-zoom never bounces back!
     pcall(app.changeActionState, "zoom-fit", false)
     app.changeActionState("zoom-fit", true)
     pcall(app.changeActionState, "zoom-fit", false)
@@ -434,8 +496,6 @@ local function dispatch(cmd, arg1, arg2)
     app.activateAction("zoom-out")
     return true
   elseif cmd == "restore_viewport" then
-    -- Zero-admin Scroll & Zoom Lock anchor restore: snap back accidental palm/finger pinch-zoom or page jump ONLY when Lock is ON.
-    -- First ensure sticky zoom-fit is cleared so manual zoom works cleanly once unlocked.
     pcall(app.changeActionState, "zoom-fit", false)
     local targetZoom = tonumber(arg1)
     local targetPage = tonumber(arg2)

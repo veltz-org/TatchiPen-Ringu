@@ -72,17 +72,17 @@ public static class RingHitTester
         double r = double.Hypot(dx, dy);
         double deg = Math.Atan2(dy, dx) * (180.0 / Math.PI);
 
-        // Priority 1: Open Level-2 nested sub-menu (exact forgiving annular wedge!)
-        int nestedHit = HitTestSubSlots(r, deg, nestedSlots, radialPad, anglePadDeg);
-        if (nestedHit >= 0) return new HitResult(HitKind.NestedSubBubble, nestedHit);
-
-        // Priority 2: Open Level-1 sub-menu (exact forgiving annular wedge!)
-        int subHit = HitTestSubSlots(r, deg, subSlots, radialPad, anglePadDeg);
-        if (subHit >= 0) return new HitResult(HitKind.SubBubble, subHit);
-
-        // Priority 3: Center close '×' hub
+        // Priority 1: Center close '×' hub is ALWAYS protected when pointer is strictly inside it!
         if (r <= centerCloseRadius)
             return new HitResult(HitKind.CenterClose, -1);
+
+        // Priority 2: Open Level-2 nested sub-menu (exact forgiving annular wedge, never overlapping center close!)
+        int nestedHit = HitTestSubSlots(r, deg, nestedSlots, centerCloseRadius, radialPad, anglePadDeg);
+        if (nestedHit >= 0) return new HitResult(HitKind.NestedSubBubble, nestedHit);
+
+        // Priority 3: Open Level-1 sub-menu (exact forgiving annular wedge, never overlapping center close!)
+        int subHit = HitTestSubSlots(r, deg, subSlots, centerCloseRadius, radialPad, anglePadDeg);
+        if (subHit >= 0) return new HitResult(HitKind.SubBubble, subHit);
 
         // Clean Dead-Zone between center close hub and main ring inner boundary -> None (zero accidental triggers!)
         if (r < mainInnerRadius || r > mainOuterRadius || mainCount <= 0)
@@ -100,26 +100,38 @@ public static class RingHitTester
         double r,
         double deg,
         IReadOnlyList<RingGeometry.SubArcSlot> slots,
+        double centerCloseRadius,
         double radialPad,
         double anglePadDeg)
     {
         if (slots.Count == 0) return -1;
 
         int bestIdx = -1;
-        double bestAngErr = double.PositiveInfinity;
+        double bestScore = double.PositiveInfinity;
 
         for (int i = 0; i < slots.Count; i++)
         {
             var s = slots[i];
-            if (r < s.InnerR - radialPad || r > s.OuterR + radialPad)
+            double effectiveInner = s.IsInnerFold
+                ? Math.Max(centerCloseRadius + 3.0, s.InnerR - 2.0)
+                : s.InnerR - radialPad;
+            double effectiveOuter = s.OuterR + (s.IsInnerFold ? 4.0 : radialPad);
+
+            if (r < effectiveInner || r > effectiveOuter)
                 continue;
 
             double halfSweep = (s.EndDeg - s.StartDeg) * 0.5 + anglePadDeg;
             double angErr = Math.Abs(ShortestAngleDiffDeg(deg, s.CenterDeg));
-            if (angErr <= halfSweep && angErr < bestAngErr)
+            if (angErr <= halfSweep)
             {
-                bestAngErr = angErr;
-                bestIdx = i;
+                // For 2-tier concentric arcs, prefer the band whose mid-radius is closest to r!
+                double midR = (s.InnerR + s.OuterR) * 0.5;
+                double score = angErr + Math.Abs(r - midR) * 0.25;
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    bestIdx = i;
+                }
             }
         }
         return bestIdx;

@@ -195,6 +195,7 @@ public partial class App : Application
 
         _inputHook.Start();
         _trayIcon.UpdateState(_scrollLock.IsLocked, _settings.TriggersEnabled);
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnSystemUserPreferenceChanged;
 
         bool startMinimized = e.Args.Any(a => a.Equals("--minimized", StringComparison.OrdinalIgnoreCase));
         if (!startMinimized) ShowMainWindow(0);
@@ -297,7 +298,7 @@ public partial class App : Application
                     break;
 
                 case RingActionKind.GeminiHomeworkHelper:
-                    await _geminiHelper.RunHomeworkHelperAsync(_targetForegroundHwnd, action, _bridge);
+                    await _geminiHelper.RunHomeworkHelperAsync(_targetForegroundHwnd, action, _bridge, _settings.ResolveGeminiAutoSaveFolder());
                     break;
 
                 case RingActionKind.ToggleScrollZoomLock:
@@ -355,8 +356,20 @@ public partial class App : Application
         }
     }
 
+    private void OnSystemUserPreferenceChanged(object? sender, Microsoft.Win32.UserPreferenceChangedEventArgs e)
+    {
+        if (e.Category is Microsoft.Win32.UserPreferenceCategory.General or Microsoft.Win32.UserPreferenceCategory.Color)
+        {
+            _ = Dispatcher.BeginInvoke(() =>
+            {
+                _mainWindow?.RefreshForSystemThemeChange();
+            });
+        }
+    }
+
     private void EmergencyCleanup()
     {
+        try { Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnSystemUserPreferenceChanged; } catch { }
         try { _scrollLock?.EmergencyUnlockSync("exit_cleanup"); } catch { }
         try { _inputHook?.Dispose(); } catch { }
         try { KeyboardSender.ReleaseAllHeldModifiers(); } catch { }

@@ -301,6 +301,7 @@ public partial class ActionRingWindow : Window
         }
 
         if (msg is Win32.WM_TOUCH or Win32.WM_GESTURE or Win32.WM_MOUSEWHEEL or Win32.WM_MOUSEHWHEEL
+            or Win32.WM_SIZING or Win32.WM_ENTERSIZEMOVE
             or Win32.WM_RBUTTONDOWN or Win32.WM_RBUTTONUP or Win32.WM_MBUTTONDOWN or Win32.WM_MBUTTONUP)
         {
             handled = true;
@@ -1742,6 +1743,14 @@ public partial class ActionRingWindow : Window
         else if (finalHit.Kind == RingHitTester.HitKind.SubBubble && finalHit.Index >= 0 && finalHit.Index < _subNodes.Count)
         {
             var node = _subNodes[finalHit.Index];
+            if (node.Item.HasNestedSubItems)
+            {
+                // Tapping a Level-1 group item (e.g. Pen Colors, Shapes, Paper Style) opens its Level-2 sub-menu instead of closing!
+                node.ScaleSpring.Velocity = -3.2;
+                OpenNestedSubRing(finalHit.Index);
+                if (!_settings.ReducedMotion) StartRenderLoop();
+                return;
+            }
             TriggerAction(node.Item.Action, node.Item.Label, pulseNode: () => { node.ScaleSpring.Velocity = -4.0; });
         }
         else if (finalHit.Kind == RingHitTester.HitKind.MainBubble && finalHit.Index >= 0 && finalHit.Index < _mainNodes.Count)
@@ -1756,7 +1765,11 @@ public partial class ActionRingWindow : Window
         }
         else
         {
-            if (elapsed >= 100) HideRing("outside_pen_tap");
+            // Only dismiss on genuinely OUTSIDE pen taps — NEVER dismiss on an accidental tap inside the center dead-zone!
+            double distFromCenter = double.Hypot(pt.X - _centerX, pt.Y - _centerY);
+            double outsideThreshold = (RingGeometry.MainRingRadius + RingGeometry.MainBubbleSize * 0.68 + 16.0) * _activeScale;
+            if (elapsed >= 100 && distFromCenter >= outsideThreshold)
+                HideRing("outside_pen_tap");
         }
     }
 

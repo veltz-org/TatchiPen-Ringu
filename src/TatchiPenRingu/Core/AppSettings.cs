@@ -15,6 +15,7 @@ public enum AppActivationMode
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum AppThemeMode
 {
+    System,
     Dark,
     Light
 }
@@ -92,10 +93,12 @@ public sealed class AppSettings
     public int HoverHoldArmWindowMs { get; set; } = 480;
     public int SubRingHoverDelayMs { get; set; } = 75;
 
-    // Theme, Wheel Style & Unified Color Wheel Accent
-    public AppThemeMode ThemeMode { get; set; } = AppThemeMode.Dark;
+    // Theme, Per-Wheel-Style Theme Override, Wheel Style & Unified Color Wheel Accent
+    public AppThemeMode ThemeMode { get; set; } = AppThemeMode.System;
+    public AppThemeMode WheelThemeMode { get; set; } = AppThemeMode.System;
     public WheelVisualStyle WheelStyle { get; set; } = WheelVisualStyle.MinimalOpen;
     public string WheelAccentColorHex { get; set; } = "#2574F5";
+    public string GeminiAutoSaveFolder { get; set; } = ""; // Blank => Documents\Xournal
     public double RingScale { get; set; } = 1.05;
     public double RingOpacity { get; set; } = 0.97;
     public bool ShowCenterReadout { get; set; } = true;
@@ -124,10 +127,31 @@ public sealed class AppSettings
         _ => style
     };
 
+    public bool IsEffectiveAppLightTheme() => ThemeMode switch
+    {
+        AppThemeMode.Light => true,
+        AppThemeMode.Dark => false,
+        _ => Native.Win32.IsWindowsSystemLightTheme()
+    };
+
+    public bool IsEffectiveWheelLightTheme() => WheelThemeMode switch
+    {
+        AppThemeMode.Light => true,
+        AppThemeMode.Dark => false,
+        _ => Native.Win32.IsWindowsSystemLightTheme()
+    };
+
+    public string ResolveGeminiAutoSaveFolder()
+    {
+        if (InputSanitizer.TryValidateAutoSaveFolder(GeminiAutoSaveFolder, out var normalized, out _))
+            return normalized;
+        return AppPaths.DefaultXournalAutoSaveDir;
+    }
+
     public WheelPalette ResolveWheelPalette()
     {
         string accent = InputSanitizer.SanitizeHexColor(WheelAccentColorHex, "#2574F5");
-        bool isLight = ThemeMode == AppThemeMode.Light;
+        bool isLight = IsEffectiveWheelLightTheme();
         var normStyle = NormalizeWheelStyle(WheelStyle);
 
         // Compute readable foreground on top of the active accent fill (WCAG luminance check)

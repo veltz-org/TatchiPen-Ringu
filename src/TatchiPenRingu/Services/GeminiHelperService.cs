@@ -1,4 +1,5 @@
 using System.Collections.Specialized;
+using System.IO;
 using System.Windows;
 using System.Windows.Media.Imaging;
 using TatchiPenRingu.Core;
@@ -17,9 +18,11 @@ public sealed class ClipboardBackup
 
 /// <summary>
 /// One-tap Smart Gemini AI Homework Helper workflow:
-///   1. Optionally saves the active Xournal++ notebook (Ctrl+S) and waits safely for disk/Google Drive sync.
-///   2. Triggers the configured Gemini shortcut (default Alt+G) and waits for Gemini's input box to focus.
-///   3. Safely backs up the user's previous clipboard, pastes the configured helper prompt (Ctrl+V),
+///   1. Silently saves the open Xournal++ document into the configured folder (default Documents\Xournal)
+///      with ZERO confirmation prompts and ZERO blocking Save-As dialogs (auto-naming untitled notes cleanly
+///      via Xournal++'s silent Lua export API, and saving in place + mirroring when already named).
+///   2. Sends Alt+G (or custom shortcut) to open the Gemini side menu and waits for input focus.
+///   3. Safely backs up the user's previous clipboard on STA, pastes the editable homework helper prompt (Ctrl+V),
 ///      optionally submits with Enter (Auto-send toggle), and restores the user's previous clipboard.
 /// </summary>
 public sealed class GeminiHelperService
@@ -31,10 +34,14 @@ public sealed class GeminiHelperService
 
     private readonly SemaphoreSlim _runLock = new(1, 1);
 
+    public static string BuildAutoSaveStem(DateTime? now = null)
+        => $"Note_{(now ?? DateTime.Now):yyyy-MM-dd_HH-mm-ss}";
+
     public async Task<bool> RunHomeworkHelperAsync(
         IntPtr xournalHwnd,
         RingAction action,
         XournalBridgeService? bridge = null,
+        string? configuredAutoSaveFolder = null,
         CancellationToken ct = default)
     {
         string shortcut = string.IsNullOrWhiteSpace(action.GeminiShortcut) ? DefaultShortcut : action.GeminiShortcut.Trim();
@@ -56,25 +63,32 @@ public sealed class GeminiHelperService
         bool clipboardModified = false;
         try
         {
-            // Step 1: Save Xournal++ (.xopp) cleanly first so Google Drive starts syncing latest notes
+            // Step 1: Silent Zero-Dialog Auto-Save into configured folder (default: Documents\Xournal)
             if (action.SaveBeforeGemini)
             {
+                string saveDir = ResolveAndEnsureAutoSaveFolder(configuredAutoSaveFolder);
                 bool focusedXournal = FocusIfValid(xournalHwnd);
                 if (focusedXournal || Win32.IsXournalWindow(Win32.GetForegroundWindow()))
                 {
                     await Task.Delay(40, ct).ConfigureAwait(false);
-                    bool savedViaBridge = false;
+                    bool silentSaved = false;
+                    string? savedPath = null;
+
                     if (bridge is not null && Win32.IsXournalWindow(Win32.GetForegroundWindow()))
                     {
-                        savedViaBridge = await bridge.ExecuteCommandAsync(xournalHwnd, "save").ConfigureAwait(false);
-                    }
-                    if (!savedViaBridge)
-                    {
-                        KeyboardSender.SendKeyChord((ushort)'S', ctrl: true);
+                        string autoStem = BuildAutoSaveStem();
+                        silentSaved = await bridge.ExecuteCommandAsync(xournalHwnd, "silent_save", saveDir, autoStem)
+                            .ConfigureAwait(false);
+
+                        if (silentSaved)
+                        {
+                            savedPath = bridge.LastState.SavedPath;
+                            MirrorSavedXoppIfExternal(bridge.LastState.XoppFilename, saveDir);
+                        }
                     }
 
-                    int saveDelay = Math.Clamp(action.GeminiSaveDelayMs > 0 ? action.GeminiSaveDelayMs : 480, 180, 2500);
-                    AppLogger.Info($"GeminiHelper: saved Xournal++ (bridge={savedViaBridge}), waiting {saveDelay}ms...");
+                    int saveDelay = Math.Clamp(action.GeminiSaveDelayMs > 0 ? action.GeminiSaveDelayMs : 450, 180, 2500);
+                    AppLogger.Info($"GeminiHelper: silent auto-save (ok={silentSaved}, dir='{saveDir}', file='{savedPath ?? "none"}'), waiting {saveDelay}ms...");
                     await Task.Delay(saveDelay, ct).ConfigureAwait(false);
                 }
             }
@@ -82,7 +96,7 @@ public sealed class GeminiHelperService
             // Step 2: Backup previous user clipboard safely on STA before touching it
             savedClipboard = CaptureClipboardOnSta();
 
-            // Step 3: Trigger configured Gemini shortcut (default Alt+G) to summon/focus Gemini
+            // Step 3: Trigger configured Gemini shortcut (default Alt+G) to open/focus the Gemini side menu
             KeyboardSender.ReleaseAllHeldModifiers();
             bool triggered = KeyboardSender.SendShortcutString(shortcut);
             if (!triggered)
@@ -137,6 +151,44 @@ public sealed class GeminiHelperService
         }
     }
 
+    public static string ResolveAndEnsureAutoSaveFolder(string? configuredFolder)
+    {
+        string folder = InputSanitizer.TryValidateAutoSaveFolder(configuredFolder, out var normalized, out _)
+            ? normalized
+            : AppPaths.DefaultXournalAutoSaveDir;
+
+        try
+        {
+            Directory.CreateDirectory(folder);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn($"Could not create auto-save folder '{folder}': {ex.Message}; falling back to default.");
+            folder = AppPaths.DefaultXournalAutoSaveDir;
+            try { Directory.CreateDirectory(folder); } catch { }
+        }
+        return folder;
+    }
+
+    private static void MirrorSavedXoppIfExternal(string? xoppPath, string saveDir)
+    {
+        if (string.IsNullOrWhiteSpace(xoppPath) || !File.Exists(xoppPath)) return;
+        try
+        {
+            string fullSrc = Path.GetFullPath(xoppPath);
+            string fullDir = Path.GetFullPath(saveDir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            if (fullSrc.StartsWith(fullDir, StringComparison.OrdinalIgnoreCase))
+                return;
+
+            string dest = Path.Combine(saveDir, Path.GetFileName(fullSrc));
+            File.Copy(fullSrc, dest, overwrite: true);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn($"MirrorSavedXoppIfExternal skipped: {ex.Message}");
+        }
+    }
+
     private static bool FocusIfValid(IntPtr hwnd)
     {
         if (hwnd == IntPtr.Zero || !Win32.IsWindow(hwnd) || !Win32.IsWindowVisible(hwnd))
@@ -158,23 +210,13 @@ public sealed class GeminiHelperService
                 {
                     string? text = Clipboard.ContainsText() ? Clipboard.GetText() : null;
                     StringCollection? files = Clipboard.ContainsFileDropList() ? Clipboard.GetFileDropList() : null;
-                    BitmapSource? img = null;
-                    if (text is null && files is null && Clipboard.ContainsImage())
-                    {
-                        var src = Clipboard.GetImage();
-                        if (src is not null)
-                        {
-                            if (src.CanFreeze) src.Freeze();
-                            img = src;
-                        }
-                    }
-
+                    BitmapSource? img = Clipboard.ContainsImage() ? Clipboard.GetImage() : null;
                     backup = new ClipboardBackup { Text = text, FileDropList = files, Image = img };
                     return;
                 }
                 catch
                 {
-                    Thread.Sleep(30);
+                    Thread.Sleep(25);
                 }
             }
         });
@@ -196,7 +238,7 @@ public sealed class GeminiHelperService
                 }
                 catch
                 {
-                    Thread.Sleep(35);
+                    Thread.Sleep(30);
                 }
             }
         });
@@ -205,33 +247,24 @@ public sealed class GeminiHelperService
 
     public static void RestoreClipboardOnSta(ClipboardBackup backup)
     {
+        if (!backup.HasAnyData) return;
         RunOnSta(() =>
         {
-            for (int attempt = 0; attempt < 5; attempt++)
+            for (int attempt = 0; attempt < 4; attempt++)
             {
                 try
                 {
                     if (backup.Text is not null)
-                    {
                         Clipboard.SetText(backup.Text);
-                    }
-                    else if (backup.FileDropList is not null && backup.FileDropList.Count > 0)
-                    {
+                    else if (backup.FileDropList is not null)
                         Clipboard.SetFileDropList(backup.FileDropList);
-                    }
                     else if (backup.Image is not null)
-                    {
                         Clipboard.SetImage(backup.Image);
-                    }
-                    else
-                    {
-                        Clipboard.Clear();
-                    }
                     return;
                 }
                 catch
                 {
-                    Thread.Sleep(35);
+                    Thread.Sleep(30);
                 }
             }
         });
@@ -245,13 +278,12 @@ public sealed class GeminiHelperService
             return;
         }
 
-        var thread = new Thread(() =>
+        var t = new Thread(() =>
         {
             try { action(); } catch { }
         });
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.IsBackground = true;
-        thread.Start();
-        thread.Join(2000);
+        t.SetApartmentState(ApartmentState.STA);
+        t.Start();
+        t.Join(2000);
     }
 }
