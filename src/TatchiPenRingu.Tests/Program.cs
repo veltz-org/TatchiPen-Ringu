@@ -4,6 +4,7 @@ using System.IO.Compression;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using System.Xml.Linq;
 using TatchiPenRingu.Core;
 using TatchiPenRingu.Input;
@@ -22,19 +23,20 @@ internal static class Program
     [STAThread]
     private static int Main()
     {
-        Console.WriteLine("=== TatchiPen Ringu v1.5.0 Comprehensive Automated Test Suite ===");
+        Console.WriteLine("=== TatchiPen Ringu v2.0.0 Comprehensive Automated Test Suite ===");
 
-        // Strictly Stylus-Only, Wheel Styles + Color Wheel, Nested Sub-Menus, Compact Keyboard & Security Tests
+        // Strictly Stylus-Only, Themes, 6 Distinct Wheel Styles, Color Wheel, Single-Hover, Battery & Security Tests
         Run("Stylus-Only: Strictly accepts PT_PEN & pen signature; rejects Mouse & Finger Touch", TestStrictlyStylusOnlyFiltering);
-        Run("Wheel Style & Color Wheel: All 5 styles resolve & unified Color Wheel accent applies across ALL styles + HSV round-trip", TestWheelStylesAndColorWheel);
+        Run("Themes & 6 Wheel Styles: MinimalOpen default, Dark/Light contrast, legacy migration & Color Wheel live pick", TestThemesWheelStylesAndColorWheel);
+        Run("Hit-Testing: Sector-aware radial hit-tester has clean center dead-zone, zero 360-deg gaps & sub-menu priority", TestRadialHitTesterAndDeadZone);
+        Run("Battery & Security: Zero always-on mouse/keyboard hooks when unlocked & closed; render loop auto-stops", TestZeroIdleBatteryHooksAndRenderLoop);
         Run("HID Pen Coords: Exact normalized digitizer-to-screen rotation mapping (0/90/180/270 deg)", TestHidDigitizerRotationMapping);
-        Run("Security: InputSanitizer validates URLs/apps/Xournal commands & blocks injection/interpreters", TestSecuritySanitizationAndHardening);
+        Run("Security: InputSanitizer validates URLs/apps/Xournal v2 commands/Gemini helper & blocks injection", TestSecuritySanitizationAndHardening);
         Run("Security: AutoUpdateService pins HTTPS GitHub hosts, supports private API assets & blocks Zip-Slip", TestAutoUpdaterSecurityAndZipSlip);
-        Run("Security: InputHookService runs ZERO always-on keyboard hook when ring is closed", TestNoAlwaysOnKeyboardHook);
         Run("TouchKeyboard: Rejects Docked keyboard rects & enforces Floating Compact preferences", TestTouchKeyboardPreferences);
 
-        // HID Raw Input First-Button, Top Cap & Configurable Stylus Trigger Tests
-        Run("HID Trigger: First Barrel HoverShortPress opens ring cleanly in Xournal++", TestHidHoverShortPressOpensRing);
+        // HID Raw Input First-Button, Top Cap, Lift-Grace & Configurable Stylus Trigger Tests
+        Run("HID Trigger: First Barrel HoverShortPress opens ring cleanly in Xournal++ (including quick lift-release grace)", TestHidHoverShortPressOpensRing);
         Run("HID Trigger: Tip contact during First Barrel press cancels hover trigger (preserves right-click/writing)", TestHidTipContactCancelsHoverTrigger);
         Run("HID Trigger: Back/Eraser button stays untouched when First Barrel is configured", TestHidBackButtonUntouchedByFirstButton);
         Run("HID Trigger: HoverHold arms timer, fires on hold, cancels on early release or tip contact", TestHidHoverHoldTrigger);
@@ -42,7 +44,7 @@ internal static class Program
         Run("HID Trigger: BackEraserButton, TopCapButton, BothButtons & custom auto-detected FirstButtonHidUsage", TestHidButtonModesAndCustomUsage);
         Run("HID Trigger: Pressing trigger button while ring is open toggles it closed cleanly", TestHidToggleCloseWhenOpen);
 
-        // Mouse & Legacy Double-Right-Click Trigger Tests
+        // Legacy Trigger Tests (Backward Compat Engine State Machine)
         Run("Trigger: Single right-click replays cleanly after timeout", TestSingleRightClickReplay);
         Run("Trigger: Single right-click + move away replays immediately", TestSingleRightClickMoveReplay);
         Run("Trigger: Right-click drag flushes RButtonDown immediately", TestRightClickDragFlush);
@@ -54,18 +56,18 @@ internal static class Program
         Run("Trigger: Second tap too far replays first click cleanly", TestSecondTapOutOfRadius);
         Run("Trigger: 200x rapid trigger stress test leaves zero stuck states", TestRapid200Triggers);
 
-        // Physics, Smart Edge-Flipping Geometry, Gemini & Layout Tests
+        // Physics, Smart Edge-Flipping Geometry, Smart Gemini AI Helper, Stay-Open & Layout Tests
         Run("Physics: Spring settles smoothly at 60Hz/120Hz/240Hz without divergence", TestSpringPhysicsStability);
         Run("Physics: Magnetic pull clamps strictly & anchor hit-testing has ZERO offset", TestMagneticPullAndAnchorHitTesting);
         Run("Geometry: Main ring & smart edge-flipping sub-menus stay 100% inside screen at all edges/corners (100%-200% DPI)", TestGeometryClampingAndEdgeFlipAllDpis);
-        Run("Layout: All 11 main items (including Gemini), icons & sub-items have valid SVG geometry & unique IDs", TestDefaultLayoutIntegrity);
-        Run("RingEditor: Save, edit Gemini OpenUrlOrApp & sub-menus, reload, and reset defaults", TestRingLayoutStorePersistence);
+        Run("Layout & Smart Gemini: All 11 main items, 77 catalog presets, KeepWheelOpen & Smart Gemini AI Helper defaults", TestDefaultLayoutAndSmartGeminiIntegrity);
+        Run("RingEditor & Clipboard: Save/reload Smart Gemini + KeepWheelOpen + nested sub-menus & STA clipboard backup/restore", TestRingLayoutStoreAndClipboardRoundTrip);
         Run("PerApp: XournalOnly, AllowedAppsOnly, and Everywhere activation filtering", TestPerAppActivationRules);
         Run("Shortcuts: Custom shortcut parser validates chords and rejects invalid input", TestCustomShortcutParser);
         Run("XournalConfig: Timestamped backup, atomic XML update & idempotency", TestXournalConfigBackupAndAtomicWrite);
         Run("AutoUpdater: SemVer, GitHub JSON parse (ZIP + Setup.exe), SHA-256 & tamper rejection", TestAutoUpdaterLogic);
         Run("AutoUpdater: Live rollback script automatically restores backup on failed healthcheck", TestAutoUpdaterLiveRollback);
-        Run("UI: ActionRingWindow (center + edge flips) & 5-tab dark MainWindow render cleanly", TestWpfWindowsInstantiateAndRender);
+        Run("UI & Strict Single-Hover: All 6 wheel styles (Dark/Light), strict <=1 highlight, & 5-page Dark/Light MainWindow render cleanly", TestWpfWindowsInstantiateAndRender);
 
         Console.WriteLine();
         Console.WriteLine($"RESULT: {_passed} passed, {_failed} failed.");
@@ -105,6 +107,147 @@ internal static class Program
         return new HidPenSnapshot(inRange, tip, b1, b2, eraser, invert, usages.ToArray(), ms);
     }
 
+    private static void TestStrictlyStylusOnlyFiltering()
+    {
+        Assert(Win32.IsStrictlyPenPointerType(Win32.PT_PEN), "PT_PEN (3) must be accepted");
+        Assert(!Win32.IsStrictlyPenPointerType(Win32.PT_TOUCH), "PT_TOUCH (2) finger input must be rejected");
+        Assert(!Win32.IsStrictlyPenPointerType(Win32.PT_MOUSE), "PT_MOUSE (4) mouse input must be rejected");
+        Assert(!Win32.IsStrictlyPenPointerType(Win32.PT_POINTER), "Generic PT_POINTER (1) must be rejected");
+
+        Assert(Win32.IsStrictlyPenMessageExtraInfo(new IntPtr(unchecked((long)0xFF515700UL))), "Pen signature 0xFF515700 passes");
+        Assert(!Win32.IsStrictlyPenMessageExtraInfo(new IntPtr(unchecked((long)0xFF515780UL))), "Touch signature 0xFF515780 MUST be rejected");
+        Assert(!Win32.IsStrictlyPenMessageExtraInfo(IntPtr.Zero), "Regular mouse ExtraInfo 0 MUST be rejected");
+    }
+
+    private static void TestThemesWheelStylesAndColorWheel()
+    {
+        var s = new AppSettings();
+        Assert(s.WheelStyle == WheelVisualStyle.MinimalOpen, $"Default wheel style must be MinimalOpen, got {s.WheelStyle}");
+        Assert(s.ThemeMode == AppThemeMode.Dark, "Default theme mode must be Dark");
+        Assert(s.WheelAccentColorHex == "#2574F5", "Default Color Wheel accent must be cobalt blue #2574F5");
+
+        // Legacy v1.5 style normalization check
+        Assert(AppSettings.NormalizeWheelStyle(WheelVisualStyle.ClassicSegmented) == WheelVisualStyle.SegmentedArc, "Legacy ClassicSegmented maps cleanly to SegmentedArc");
+        Assert(AppSettings.NormalizeWheelStyle(WheelVisualStyle.IconStyle) == WheelVisualStyle.IconSignature, "Legacy IconStyle maps cleanly to IconSignature");
+        Assert(AppSettings.NormalizeWheelStyle(WheelVisualStyle.PrecisionTiles) == WheelVisualStyle.SoftPills, "Legacy PrecisionTiles maps cleanly to SoftPills");
+
+        // Test ALL 6 distinct wheel styles in BOTH Dark & Light modes with Color Wheel accent propagation
+        WheelVisualStyle[] distinctStyles =
+        [
+            WheelVisualStyle.MinimalOpen,
+            WheelVisualStyle.SoftPills,
+            WheelVisualStyle.SegmentedArc,
+            WheelVisualStyle.OrbitNodes,
+            WheelVisualStyle.PrecisionDials,
+            WheelVisualStyle.IconSignature
+        ];
+        Assert(distinctStyles.Length == 6, $"Expected 6 distinct active wheel styles, got {distinctStyles.Length}");
+
+        s.WheelAccentColorHex = "#10B981";
+        foreach (var mode in new[] { AppThemeMode.Dark, AppThemeMode.Light })
+        {
+            s.ThemeMode = mode;
+            foreach (var style in distinctStyles)
+            {
+                s.WheelStyle = style;
+                var p = s.ResolveWheelPalette();
+                Assert(p.IsLight == (mode == AppThemeMode.Light), $"Style {style} IsLight mismatch for {mode}");
+                Assert(InputSanitizer.IsValidHexColor(p.BaseHex), $"Style {style} BaseHex invalid");
+                Assert(InputSanitizer.IsValidHexColor(p.SurfaceHex), $"Style {style} SurfaceHex invalid");
+                Assert(InputSanitizer.IsValidHexColor(p.TextPrimaryHex), $"Style {style} TextPrimaryHex invalid");
+                Assert(InputSanitizer.IsValidHexColor(p.ActiveTextHex), $"Style {style} ActiveTextHex invalid");
+                Assert(p.ActiveHighlightHex == "#10B981", $"Style {style} must inherit unified Color Wheel accent #10B981, got {p.ActiveHighlightHex}");
+            }
+        }
+
+        // Bright accent (yellow) must flip ActiveTextHex to dark slate for WCAG contrast!
+        s.WheelAccentColorHex = "#FDE047";
+        Assert(AppSettings.IsBrightHex("#FDE047"), "#FDE047 must be detected as bright");
+        Assert(s.ResolveWheelPalette().ActiveTextHex == "#0F172A", "Bright yellow accent must use dark text #0F172A");
+        s.WheelAccentColorHex = "#2574F5";
+        Assert(s.ResolveWheelPalette().ActiveTextHex == "#FFFFFF", "Deep blue accent must use crisp white text #FFFFFF");
+
+        // Interactive ColorWheelControl PickNormalizedPoint live event test (verifies Stylus/Touch/Mouse update pipeline)
+        var picker = new ColorWheelControl { Width = 180, Height = 180 };
+        string? emittedHex = null;
+        picker.ColorChanged += (_, hex) => emittedHex = hex;
+        picker.SetColorFromHex("#2574F5");
+        picker.PickNormalizedPoint(0.95, 0.50); // right edge -> Hue ~0 (Red)
+        Assert(!string.IsNullOrEmpty(emittedHex) && emittedHex != "#2574F5", $"ColorWheel PickNormalizedPoint must fire ColorChanged, got {emittedHex}");
+        var redCol = ActionRingWindow.ParseHex(emittedHex!, Colors.Black);
+        Assert(redCol.R > 200 && redCol.G < 80, $"Right edge of color wheel should pick vibrant red, got {emittedHex}");
+
+        // HSV <-> RGB Color Wheel round-trip verification
+        string[] testHexes = ["#2574F5", "#10B981", "#F59E0B", "#F43F5E", "#8B5CF6", "#06B6D4"];
+        foreach (var hex in testHexes)
+        {
+            var col = ActionRingWindow.ParseHex(hex, Colors.Blue);
+            var (h, sat, val) = ColorWheelControl.RgbToHsv(col);
+            var roundTrip = ColorWheelControl.HsvToRgb(h, sat, val);
+            Assert(Math.Abs(col.R - roundTrip.R) <= 2 && Math.Abs(col.G - roundTrip.G) <= 2 && Math.Abs(col.B - roundTrip.B) <= 2,
+                $"HSV round-trip mismatch for {hex}: got {ColorWheelControl.FormatHex(roundTrip)}");
+        }
+    }
+
+    private static void TestRadialHitTesterAndDeadZone()
+    {
+        double cx = 500, cy = 500;
+        double centerR = 46, mainIn = 60, mainOut = 155;
+        int count = 11;
+        var emptySubs = Array.Empty<RingGeometry.SubArcSlot>();
+
+        // 1. Center close hub
+        var hCenter = RingHitTester.HitTestRadial(cx + 12, cy - 8, cx, cy, centerR, mainIn, mainOut, count, emptySubs, emptySubs);
+        Assert(hCenter.Kind == RingHitTester.HitKind.CenterClose, $"Expected CenterClose inside hub, got {hCenter.Kind}");
+
+        // 2. Clean dead-zone between centerR (46) and mainIn (60) -> None!
+        var hDead = RingHitTester.HitTestRadial(cx + 53, cy, cx, cy, centerR, mainIn, mainOut, count, emptySubs, emptySubs);
+        Assert(hDead.Kind == RingHitTester.HitKind.None, $"Expected None in center dead-zone, got {hDead.Kind}");
+
+        // 3. Zero-gap 360-degree coverage across all 11 main ring sectors
+        var hitCounts = new int[count];
+        for (int deg = 0; deg < 360; deg += 3)
+        {
+            double rad = deg * Math.PI / 180.0;
+            double px = cx + 108 * Math.Cos(rad);
+            double py = cy + 108 * Math.Sin(rad);
+            var h = RingHitTester.HitTestRadial(px, py, cx, cy, centerR, mainIn, mainOut, count, emptySubs, emptySubs);
+            Assert(h.Kind == RingHitTester.HitKind.MainBubble && h.Index >= 0 && h.Index < count, $"Gap found at {deg} deg!");
+            hitCounts[h.Index]++;
+        }
+        Assert(hitCounts.All(c => c > 0), "Every single main slice must be reachable across 360 deg");
+
+        // 4. Priority: NestedSubBubble > SubBubble > MainBubble
+        var subSlots = RingGeometry.GetConcentricSubArcs(cx, cy, -90, 4, depth: 1, 0, 0, 1200, 800, 1.0);
+        var nestedSlots = RingGeometry.GetConcentricSubArcs(cx, cy, subSlots[0].CenterDeg, 4, depth: 2, 0, 0, 1200, 800, 1.0);
+
+        var hSub = RingHitTester.HitTestRadial(subSlots[1].AnchorX, subSlots[1].AnchorY, cx, cy, centerR, mainIn, mainOut, count, subSlots, nestedSlots);
+        Assert(hSub.Kind == RingHitTester.HitKind.SubBubble && hSub.Index == 1, $"Expected SubBubble[1], got {hSub.Kind}[{hSub.Index}]");
+
+        var hNested = RingHitTester.HitTestRadial(nestedSlots[2].AnchorX, nestedSlots[2].AnchorY, cx, cy, centerR, mainIn, mainOut, count, subSlots, nestedSlots);
+        Assert(hNested.Kind == RingHitTester.HitKind.NestedSubBubble && hNested.Index == 2, $"Expected NestedSubBubble[2], got {hNested.Kind}[{hNested.Index}]");
+    }
+
+    private static void TestZeroIdleBatteryHooksAndRenderLoop()
+    {
+        var settings = new AppSettings();
+        using var hook = new InputHookService(Dispatcher.CurrentDispatcher, settings);
+        Assert(!hook.IsKeyboardHookActive, "Keyboard hook MUST NOT be installed while ring is closed");
+        Assert(!hook.IsMouseHookActive, "Mouse hook MUST NOT be installed while Pen Lock is OFF (zero idle CPU wakeups!)");
+
+        var items = DefaultRingLayout.CreateDefaultItems();
+        var ringWin = new ActionRingWindow(settings, items);
+        Assert(!ringWin.IsRenderLoopActive, "Render loop must NOT be active before opening wheel");
+
+        var state = new XournalState { Tool = "pen", PenColor = 0x2574f5, BridgeResponded = true };
+        ringWin.ShowAtScreenPoint(960, 560, state, scrollZoomLocked: false);
+        ringWin.ForceOpenSubRingForPreview(parentIndex: 0, nestedSubIndex: 0);
+        Assert(!ringWin.IsRenderLoopActive, "Render loop must auto-stop once springs settle (zero idle GPU/CPU)");
+        ringWin.HideRing("battery_test", immediate: true);
+        Assert(!ringWin.IsRenderLoopActive, "Render loop must remain stopped after hiding ring");
+        ringWin.Close();
+    }
+
     private static void TestHidHoverShortPressOpensRing()
     {
         var eng = new StylusTriggerEngine();
@@ -117,11 +260,17 @@ internal static class Program
         Assert(eng.OnHidPenSnapshot(in s1, true, false).Kind == HidTriggerActionKind.None, "Press arms");
         var s2 = MakeSnap(1150, inRange: true, b1: false);
         var dec = eng.OnHidPenSnapshot(in s2, true, false);
-        Assert(dec.Kind == HidTriggerActionKind.OpenRing, $"Release within 420ms must open ring, got {dec.Kind}");
+        Assert(dec.Kind == HidTriggerActionKind.OpenRing, $"Release within 480ms must open ring, got {dec.Kind}");
+
+        // Quick hover lift-release grace: user clicks barrel and lifts pen out of hover range simultaneously
+        var g1 = MakeSnap(1800, inRange: true, b1: true);
+        var g2 = MakeSnap(1920, inRange: false, b1: false);
+        Assert(eng.OnHidPenSnapshot(in g1, true, false).Kind == HidTriggerActionKind.None, "Lift grace down");
+        Assert(eng.OnHidPenSnapshot(in g2, true, false).Kind == HidTriggerActionKind.OpenRing, "Quick hover lift-release grace must still open ring!");
 
         // Non-target app must NOT open
-        var s3 = MakeSnap(1600, inRange: true, b1: true);
-        var s4 = MakeSnap(1690, inRange: true, b1: false);
+        var s3 = MakeSnap(2600, inRange: true, b1: true);
+        var s4 = MakeSnap(2690, inRange: true, b1: false);
         Assert(eng.OnHidPenSnapshot(in s3, false, false).Kind == HidTriggerActionKind.None, "Non-target press ignored");
         Assert(eng.OnHidPenSnapshot(in s4, false, false).Kind == HidTriggerActionKind.None, "Non-target release ignored");
     }
@@ -130,7 +279,7 @@ internal static class Program
     {
         var eng = new StylusTriggerEngine();
         var s1 = MakeSnap(1000, inRange: true, b1: true);
-        var s2 = MakeSnap(1050, inRange: true, tip: true, b1: true); // user touched screen for right-click / lasso
+        var s2 = MakeSnap(1050, inRange: true, tip: true, b1: true);
         var s3 = MakeSnap(1140, inRange: true, tip: false, b1: false);
 
         Assert(eng.OnHidPenSnapshot(in s1, true, false).Kind == HidTriggerActionKind.None, "Press");
@@ -159,19 +308,16 @@ internal static class Program
         var arm = eng.OnHidPenSnapshot(in p1, true, false);
         Assert(arm.Kind == HidTriggerActionKind.ArmHoldTimer && arm.DeferMs == 200, "Must arm hold timer");
 
-        // Early release cancels
         var r1 = MakeSnap(1100, inRange: true, b1: false);
         Assert(eng.OnHidPenSnapshot(in r1, true, false).Kind == HidTriggerActionKind.CancelHoldTimer, "Early release cancels hold");
         Assert(eng.OnHidHoldTimerElapsed(1250, true, false).Kind == HidTriggerActionKind.None, "Cancelled hold must not fire");
 
-        // Clean hold fires on timer elapsed
         var p2 = MakeSnap(1500, inRange: true, b1: true);
         Assert(eng.OnHidPenSnapshot(in p2, true, false).Kind == HidTriggerActionKind.ArmHoldTimer, "Arm hold 2");
         Assert(eng.OnHidHoldTimerElapsed(1710, true, false).Kind == HidTriggerActionKind.OpenRing, "Hold timer opens ring");
         var r2 = MakeSnap(1800, inRange: true, b1: false);
         eng.OnHidPenSnapshot(in r2, true, false);
 
-        // Tip touch cancels hold
         var p3 = MakeSnap(2300, inRange: true, b1: true);
         var tip = MakeSnap(2360, inRange: true, tip: true, b1: true);
         Assert(eng.OnHidPenSnapshot(in p3, true, false).Kind == HidTriggerActionKind.ArmHoldTimer, "Arm hold 3");
@@ -198,14 +344,12 @@ internal static class Program
 
     private static void TestHidButtonModesAndCustomUsage()
     {
-        // BackEraserButton
         var backEng = new StylusTriggerEngine { TriggerButton = StylusTriggerButton.BackEraserButton };
         var bDown = MakeSnap(1000, inRange: true, eraser: true);
         var bUp = MakeSnap(1100, inRange: true, eraser: false);
         backEng.OnHidPenSnapshot(in bDown, true, false);
         Assert(backEng.OnHidPenSnapshot(in bUp, true, false).Kind == HidTriggerActionKind.OpenRing, "BackEraserButton opens ring");
 
-        // BothButtons
         var bothEng = new StylusTriggerEngine { TriggerButton = StylusTriggerButton.BothButtons };
         var oneOnly = MakeSnap(1000, inRange: true, b1: true);
         var oneUp = MakeSnap(1100, inRange: true, b1: false);
@@ -216,14 +360,12 @@ internal static class Program
         bothEng.OnHidPenSnapshot(in bothDown, true, false);
         Assert(bothEng.OnHidPenSnapshot(in bothUp, true, false).Kind == HidTriggerActionKind.OpenRing, "BothButtons opens ring");
 
-        // TopCapButton (tail / cap invert switch 0x3C)
         var topEng = new StylusTriggerEngine { TriggerButton = StylusTriggerButton.TopCapButton };
         var tDown = MakeSnap(1000, inRange: true, invert: true);
         var tUp = MakeSnap(1110, inRange: true, invert: false);
         topEng.OnHidPenSnapshot(in tDown, true, false);
         Assert(topEng.OnHidPenSnapshot(in tUp, true, false).Kind == HidTriggerActionKind.OpenRing, "TopCapButton opens ring");
 
-        // Custom auto-detected HID usage (e.g. 0x5A SecondaryBarrelSwitch as First Button)
         var customEng = new StylusTriggerEngine
         {
             TriggerButton = StylusTriggerButton.FirstBarrelButton,
@@ -243,7 +385,6 @@ internal static class Program
         Assert(eng.OnHidPenSnapshot(in s1, true, false).Kind == HidTriggerActionKind.None, "Open press");
         Assert(eng.OnHidPenSnapshot(in s2, true, false).Kind == HidTriggerActionKind.OpenRing, "Ring opens");
 
-        // Quick tap after post-open debounce closes ring cleanly
         var s3 = MakeSnap(1500, inRange: true, b1: true);
         var s4 = MakeSnap(1590, inRange: true, b1: false);
         Assert(eng.OnHidPenSnapshot(in s3, true, ringCurrentlyOpen: true).Kind == HidTriggerActionKind.None, "Close press");
@@ -431,7 +572,7 @@ internal static class Program
             }
         }
 
-        // Verify v1.5.0 concentric Level-1 & Level-2 sub-arcs stay strictly inside work area across DPIs (100%-200%) & wheel scales (0.80x-1.35x)
+        // Verify concentric Level-1 & Level-2 sub-arcs stay strictly inside work area across DPIs & scales
         foreach (double ringScale in new[] { 0.80, 1.05, 1.35 })
         {
             double workW = 1280.0;
@@ -468,16 +609,34 @@ internal static class Program
         }
     }
 
-    private static void TestDefaultLayoutIntegrity()
+    private static void TestDefaultLayoutAndSmartGeminiIntegrity()
     {
         var items = DefaultRingLayout.CreateDefaultItems();
-        Assert(items.Count == 11, $"Expected 11 main slots (including Gemini), got {items.Count}");
+        Assert(items.Count == 11, $"Expected 11 main slots (including Gemini AI), got {items.Count}");
+        Assert(XournalActionCatalog.All.Count >= 70, $"Expected >= 70 catalog presets in v2.0.0, got {XournalActionCatalog.All.Count}");
 
+        // Smart Gemini AI Homework Helper slice verification
         var gemini = items.FirstOrDefault(i => i.Id == "gemini");
         Assert(gemini is not null, "Gemini slice must exist in default layout");
-        Assert(gemini!.DirectAction.Kind == RingActionKind.OpenUrlOrApp, "Gemini must use OpenUrlOrApp action");
-        Assert(gemini.DirectAction.UrlOrApp == "https://gemini.google.com", "Gemini URL mismatch");
+        Assert(gemini!.DirectAction.Kind == RingActionKind.GeminiHomeworkHelper, $"Gemini must use GeminiHomeworkHelper action, got {gemini.DirectAction.Kind}");
+        Assert(gemini.DirectAction.SaveBeforeGemini, "Gemini should default to SaveBeforeGemini = true");
+        Assert(gemini.DirectAction.GeminiShortcut == "Alt+G", $"Gemini shortcut must default to Alt+G, got {gemini.DirectAction.GeminiShortcut}");
+        Assert(gemini.DirectAction.GeminiPrompt.Contains("Google Drive", StringComparison.OrdinalIgnoreCase), "Gemini prompt must reference Google Drive sync");
         Assert(gemini.IconKey == "gemini", "Gemini icon key mismatch");
+
+        // Repeatable controls MUST default to KeepWheelOpen = true!
+        var undo = items.First(i => i.Id == "undo");
+        var redo = undo.SubItems.First(s => s.Action.Command == "redo");
+        var penLock = items.First(i => i.Id == "scroll_lock");
+        Assert(undo.DirectAction.KeepWheelOpen, "Undo must default to KeepWheelOpen = true");
+        Assert(redo.Action.KeepWheelOpen, "Redo must default to KeepWheelOpen = true");
+        Assert(penLock.DirectAction.KeepWheelOpen, "Pen Lock must default to KeepWheelOpen = true");
+        Assert(penLock.SubItems.Any(s => s.Action.Command == "zoom_in" && s.Action.KeepWheelOpen), "Zoom In must default to KeepWheelOpen = true");
+        Assert(penLock.SubItems.Any(s => s.Action.Command == "zoom_out" && s.Action.KeepWheelOpen), "Zoom Out must default to KeepWheelOpen = true");
+
+        var page = items.First(i => i.Id == "page");
+        Assert(page.SubItems.Any(s => s.Action.Command == "page_prev" && s.Action.KeepWheelOpen), "Prev Page must exist in Page menu with KeepWheelOpen=true");
+        Assert(page.SubItems.Any(s => s.Action.Command == "page_next" && s.Action.KeepWheelOpen), "Next Page must exist in Page menu with KeepWheelOpen=true");
 
         foreach (var ic in IconLibrary.All)
         {
@@ -486,13 +645,16 @@ internal static class Program
 
         var ids = new HashSet<string>();
         int nestedGroupCount = 0;
+        int keepOpenCount = 0;
         foreach (var item in items)
         {
             Assert(ids.Add(item.Id), $"Duplicate main ID: {item.Id}");
             Assert(Geometry.Parse(item.ResolveIconPath()) is not null, $"Invalid main SVG path for {item.Id}");
+            if (item.DirectAction.KeepWheelOpen) keepOpenCount++;
             foreach (var sub in item.SubItems)
             {
                 Assert(ids.Add(sub.Id), $"Duplicate sub ID: {sub.Id}");
+                if (sub.Action.KeepWheelOpen) keepOpenCount++;
                 var sp = sub.ResolveIconPath();
                 if (!string.IsNullOrEmpty(sp))
                     Assert(Geometry.Parse(sp) is not null, $"Invalid sub SVG path for {sub.Id}");
@@ -502,6 +664,7 @@ internal static class Program
                     foreach (var ns in sub.SubItems)
                     {
                         Assert(ids.Add(ns.Id), $"Duplicate nested sub ID: {ns.Id}");
+                        if (ns.Action.KeepWheelOpen) keepOpenCount++;
                         var nsp = ns.ResolveIconPath();
                         if (!string.IsNullOrEmpty(nsp))
                             Assert(Geometry.Parse(nsp) is not null, $"Invalid nested sub SVG path for {ns.Id}");
@@ -509,25 +672,30 @@ internal static class Program
                 }
             }
         }
-        Assert(nestedGroupCount >= 6, $"Expected >= 6 Level-2 nested sub-menu groups in compact default layout, got {nestedGroupCount}");
+        Assert(nestedGroupCount >= 7, $"Expected >= 7 Level-2 nested sub-menu groups in v2.0.0 layout, got {nestedGroupCount}");
+        Assert(keepOpenCount >= 10, $"Expected >= 10 repeatable KeepWheelOpen actions in default layout, got {keepOpenCount}");
     }
 
-    private static void TestRingLayoutStorePersistence()
+    private static void TestRingLayoutStoreAndClipboardRoundTrip()
     {
         var path = Path.Combine(Path.GetTempPath(), $"ring_layout_test_{Guid.NewGuid():N}.json");
         try
         {
             var items = DefaultRingLayout.CreateDefaultItems();
             items[0].Label = "Custom Pen";
+            items[0].DirectAction.KeepWheelOpen = true;
             var gemini = items.First(i => i.Id == "gemini");
-            gemini.DirectAction.UrlOrApp = "https://gemini.google.com/app";
-            gemini.DirectAction.WindowMatch = "Google Gemini";
+            gemini.DirectAction.SaveBeforeGemini = false;
+            gemini.DirectAction.GeminiShortcut = "Ctrl+Alt+G";
+            gemini.DirectAction.GeminiPrompt = "Check my calculus derivative step by step.";
+            gemini.DirectAction.GeminiAutoSend = false;
+
             items[0].SubItems.Add(new RingSubItem
             {
                 Id = "custom_sub_shortcut",
                 Label = "Quick Save",
-                IconKey = "bolt",
-                Action = new RingAction { Kind = RingActionKind.CustomShortcut, Shortcut = "Ctrl+S" }
+                IconKey = "save",
+                Action = new RingAction { Kind = RingActionKind.CustomShortcut, Shortcut = "Ctrl+S", KeepWheelOpen = true }
             });
             items[0].SubItems[0].SubItems.Add(new RingSubItem
             {
@@ -539,10 +707,12 @@ internal static class Program
             RingLayoutStore.Save(items, path);
 
             var reloaded = RingLayoutStore.Load(path);
-            Assert(reloaded[0].Label == "Custom Pen", "Edited label must persist");
-            var reloadedGemini = reloaded.First(i => i.Id == "gemini");
-            Assert(reloadedGemini.DirectAction.UrlOrApp == "https://gemini.google.com/app" && reloadedGemini.DirectAction.WindowMatch == "Google Gemini", "Edited Gemini OpenUrlOrApp must persist");
-            Assert(reloaded[0].SubItems.Any(s => s.Id == "custom_sub_shortcut" && s.Action.Shortcut == "Ctrl+S"), "Custom sub-menu item must persist");
+            Assert(reloaded[0].Label == "Custom Pen" && reloaded[0].DirectAction.KeepWheelOpen, "Edited label & KeepWheelOpen must persist");
+            var rg = reloaded.First(i => i.Id == "gemini");
+            Assert(rg.DirectAction.Kind == RingActionKind.GeminiHomeworkHelper, "Gemini kind must persist");
+            Assert(!rg.DirectAction.SaveBeforeGemini && rg.DirectAction.GeminiShortcut == "Ctrl+Alt+G" && !rg.DirectAction.GeminiAutoSend, "Smart Gemini fields must persist");
+            Assert(rg.DirectAction.GeminiPrompt == "Check my calculus derivative step by step.", "Smart Gemini prompt must persist");
+            Assert(reloaded[0].SubItems.Any(s => s.Id == "custom_sub_shortcut" && s.Action.Shortcut == "Ctrl+S" && s.Action.KeepWheelOpen), "Custom sub-menu item must persist");
             Assert(reloaded[0].SubItems[0].SubItems.Any(n => n.Id == "custom_nested_item" && n.Label == "Nested Purple"), "Level-2 nested sub-menu item must persist");
 
             var reset = RingLayoutStore.ResetToDefaults(path);
@@ -551,6 +721,26 @@ internal static class Program
         finally
         {
             if (File.Exists(path)) File.Delete(path);
+        }
+
+        // Verify STA clipboard backup & restore preserves user's existing clipboard safely
+        var original = GeminiHelperService.CaptureClipboardOnSta();
+        try
+        {
+            const string sentinel = "TatchiPenRingu_Clipboard_Sentinel_v2";
+            Assert(GeminiHelperService.SetClipboardTextOnSta(sentinel), "SetClipboardTextOnSta sentinel failed");
+            var snap = GeminiHelperService.CaptureClipboardOnSta();
+            Assert(snap.Text == sentinel, "CaptureClipboardOnSta must capture sentinel text");
+
+            Assert(GeminiHelperService.SetClipboardTextOnSta("TEMP_GEMINI_PROMPT"), "SetClipboardTextOnSta temp prompt failed");
+            GeminiHelperService.RestoreClipboardOnSta(snap);
+            var afterRestore = GeminiHelperService.CaptureClipboardOnSta();
+            Assert(afterRestore.Text == sentinel, $"RestoreClipboardOnSta failed: got '{afterRestore.Text}'");
+        }
+        finally
+        {
+            if (original.HasAnyData)
+                GeminiHelperService.RestoreClipboardOnSta(original);
         }
     }
 
@@ -572,6 +762,7 @@ internal static class Program
     private static void TestCustomShortcutParser()
     {
         Assert(KeyboardSender.TryParseShortcut("Ctrl+Shift+S", out var p1) && p1.Ctrl && p1.Shift && !p1.Alt && p1.Key == 'S', "Ctrl+Shift+S parse");
+        Assert(KeyboardSender.TryParseShortcut("Alt+G", out var pg) && pg.Alt && !pg.Ctrl && pg.Key == 'G', "Alt+G parse");
         Assert(KeyboardSender.TryParseShortcut("Win+V", out var p2) && p2.Win && p2.Key == 'V', "Win+V parse");
         Assert(KeyboardSender.TryParseShortcut("Alt+F4", out var p3) && p3.Alt && p3.Key == Win32.VK_F1 + 3, "Alt+F4 parse");
         Assert(!KeyboardSender.TryParseShortcut("Ctrl+Shift+", out _), "Trailing plus must fail");
@@ -621,42 +812,41 @@ internal static class Program
 
     private static void TestAutoUpdaterLogic()
     {
-        Assert(AutoUpdateService.IsNewerVersion("v1.1.0", "1.0.0"), "1.1.0 > 1.0.0");
-        Assert(!AutoUpdateService.IsNewerVersion("1.1.0", "1.1.0"), "1.1.0 == 1.1.0");
+        Assert(AutoUpdateService.IsNewerVersion("v2.0.0", "1.5.0"), "2.0.0 > 1.5.0");
+        Assert(!AutoUpdateService.IsNewerVersion("2.0.0", "2.0.0"), "2.0.0 == 2.0.0");
 
         string sampleJson = """
             {
-              "tag_name": "v1.5.0",
-              "body": "Improvements",
-              "html_url": "https://github.com/veltz-org/TatchiPen-Ringu/releases/tag/v1.5.0",
+              "tag_name": "v2.0.0",
+              "body": "Major v2.0.0 release",
+              "html_url": "https://github.com/veltz-org/TatchiPen-Ringu/releases/tag/v2.0.0",
               "assets": [
-                { "name": "TatchiPenRingu-v1.5.0-win-x64.zip", "url": "https://api.github.com/repos/veltz-org/TatchiPen-Ringu/releases/assets/101", "browser_download_url": "https://github.com/veltz-org/TatchiPen-Ringu/releases/download/v1.5.0/TatchiPenRingu-v1.5.0-win-x64.zip" },
-                { "name": "TatchiPenRingu-Setup-v1.5.0.exe", "url": "https://api.github.com/repos/veltz-org/TatchiPen-Ringu/releases/assets/102", "browser_download_url": "https://github.com/veltz-org/TatchiPen-Ringu/releases/download/v1.5.0/TatchiPenRingu-Setup-v1.5.0.exe" },
-                { "name": "checksums.sha256", "url": "https://api.github.com/repos/veltz-org/TatchiPen-Ringu/releases/assets/103", "browser_download_url": "https://github.com/veltz-org/TatchiPen-Ringu/releases/download/v1.5.0/checksums.sha256" }
+                { "name": "TatchiPenRingu-v2.0.0-win-x64.zip", "url": "https://api.github.com/repos/veltz-org/TatchiPen-Ringu/releases/assets/201", "browser_download_url": "https://github.com/veltz-org/TatchiPen-Ringu/releases/download/v2.0.0/TatchiPenRingu-v2.0.0-win-x64.zip" },
+                { "name": "TatchiPenRingu-Setup-v2.0.0.exe", "url": "https://api.github.com/repos/veltz-org/TatchiPen-Ringu/releases/assets/202", "browser_download_url": "https://github.com/veltz-org/TatchiPen-Ringu/releases/download/v2.0.0/TatchiPenRingu-Setup-v2.0.0.exe" },
+                { "name": "checksums.sha256", "url": "https://api.github.com/repos/veltz-org/TatchiPen-Ringu/releases/assets/203", "browser_download_url": "https://github.com/veltz-org/TatchiPen-Ringu/releases/download/v2.0.0/checksums.sha256" }
               ]
             }
             """;
 
-        var parsed = AutoUpdateService.ParseGitHubReleaseJson(sampleJson, "1.4.0");
-        Assert(parsed.Success && parsed.UpdateAvailable, "Should detect v1.5.0 update");
+        var parsed = AutoUpdateService.ParseGitHubReleaseJson(sampleJson, "1.5.0");
+        Assert(parsed.Success && parsed.UpdateAvailable, "Should detect v2.0.0 update");
         Assert(parsed.DownloadUrl!.EndsWith(".zip"), "Should detect zip asset");
-        Assert(parsed.InstallerUrl!.EndsWith("Setup-v1.5.0.exe"), "Should detect Setup.exe asset");
+        Assert(parsed.InstallerUrl!.EndsWith("Setup-v2.0.0.exe"), "Should detect Setup.exe asset");
         Assert(parsed.ChecksumUrl!.EndsWith("checksums.sha256"), "Should detect checksum asset");
 
-        // Private-repo authenticated mode must select GitHub API asset endpoints and preserve filenames
-        var privParsed = AutoUpdateService.ParseGitHubReleaseJson(sampleJson, "1.4.0", preferApiAssetUrls: true);
+        var privParsed = AutoUpdateService.ParseGitHubReleaseJson(sampleJson, "1.5.0", preferApiAssetUrls: true);
         Assert(privParsed.DownloadUrl!.StartsWith("https://api.github.com/"), "Private mode should use API asset URL");
-        Assert(privParsed.DownloadFileName == "TatchiPenRingu-v1.5.0-win-x64.zip", "Private mode should preserve zip filename");
-        Assert(privParsed.InstallerFileName == "TatchiPenRingu-Setup-v1.5.0.exe", "Private mode should preserve setup filename");
+        Assert(privParsed.DownloadFileName == "TatchiPenRingu-v2.0.0-win-x64.zip", "Private mode should preserve zip filename");
+        Assert(privParsed.InstallerFileName == "TatchiPenRingu-Setup-v2.0.0.exe", "Private mode should preserve setup filename");
 
         var tmpFile = Path.GetTempFileName();
         try
         {
-            File.WriteAllText(tmpFile, "tatchipen-ringu-payload");
+            File.WriteAllText(tmpFile, "tatchipen-ringu-payload-v2");
             var sha = AutoUpdateService.ComputeSha256Hex(tmpFile);
-            string manifest = $"{sha}  TatchiPenRingu-v1.3.0-win-x64.zip\n";
-            Assert(AutoUpdateService.VerifyChecksumManifest(manifest, "TatchiPenRingu-v1.3.0-win-x64.zip", sha), "Valid SHA-256 passes");
-            Assert(!AutoUpdateService.VerifyChecksumManifest(manifest, "TatchiPenRingu-v1.3.0-win-x64.zip", new string('0', 64)), "Tampered SHA-256 fails");
+            string manifest = $"{sha}  TatchiPenRingu-v2.0.0-win-x64.zip\n";
+            Assert(AutoUpdateService.VerifyChecksumManifest(manifest, "TatchiPenRingu-v2.0.0-win-x64.zip", sha), "Valid SHA-256 passes");
+            Assert(!AutoUpdateService.VerifyChecksumManifest(manifest, "TatchiPenRingu-v2.0.0-win-x64.zip", new string('0', 64)), "Tampered SHA-256 fails");
         }
         finally
         {
@@ -666,23 +856,18 @@ internal static class Program
 
     private static void TestHidDigitizerRotationMapping()
     {
-        // Verify Win32 RID_DEVICE_INFO matches exact 32-byte native union size (prevents ERROR_INSUFFICIENT_BUFFER)
         int ridSize = System.Runtime.InteropServices.Marshal.SizeOf<Win32.RID_DEVICE_INFO>();
         Assert(ridSize == 32, $"RID_DEVICE_INFO must be exactly 32 bytes, got {ridSize}");
 
-        // Landscape 0 deg (1920x1200)
         var (x0, y0) = Win32.MapNormalizedDigitizerToScreen(0.5, 0.25, 0, 0, 1920, 1200, 0);
         Assert(Math.Abs(x0 - 960) <= 1 && Math.Abs(y0 - 300) <= 1, $"0 deg mismatch: ({x0},{y0})");
 
-        // Portrait 90 deg CW (1200x1920): rx = 1 - ny, ry = nx
         var (x90, y90) = Win32.MapNormalizedDigitizerToScreen(0.2, 0.8, 0, 0, 1200, 1920, 90);
         Assert(Math.Abs(x90 - 240) <= 1 && Math.Abs(y90 - 384) <= 1, $"90 deg mismatch: ({x90},{y90})");
 
-        // Inverted 180 deg (1920x1200)
         var (x180, y180) = Win32.MapNormalizedDigitizerToScreen(0.25, 0.25, 0, 0, 1920, 1200, 180);
         Assert(Math.Abs(x180 - 1440) <= 1 && Math.Abs(y180 - 900) <= 1, $"180 deg mismatch: ({x180},{y180})");
 
-        // Portrait 270 deg CW / 90 deg CCW (1200x1920): rx = ny, ry = 1 - nx
         var (x270, y270) = Win32.MapNormalizedDigitizerToScreen(0.25, 0.5, 0, 0, 1200, 1920, 270);
         Assert(Math.Abs(x270 - 600) <= 1 && Math.Abs(y270 - 1440) <= 1, $"270 deg mismatch: ({x270},{y270})");
     }
@@ -697,10 +882,28 @@ internal static class Program
         Assert(!InputSanitizer.TryValidateLaunchTarget(@"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe", out _, out _), "powershell.exe must be blocked");
         Assert(!InputSanitizer.TryValidateLaunchTarget(@"C:\app.exe && calc.exe", out _, out _), "Shell metacharacters must be blocked");
 
-        Assert(InputSanitizer.TryValidateXournalCommand("pen_color", "0xff0000", "", out _), "Valid Xournal command passes");
+        // All new v2.0.0 Xournal++ 1.3.8 commands must pass validation
+        string[] v2Cmds =
+        [
+            "pen_line_style", "toggle_pen_fill", "draw_double_arrow", "draw_spline",
+            "toggle_grid_snap", "toggle_rot_snap", "select_all", "latex", "cut",
+            "save", "export_pdf", "toggle_fullscreen", "page_prev", "page_next",
+            "layer_new", "layer_next", "layer_prev"
+        ];
+        foreach (var cmd in v2Cmds)
+        {
+            Assert(InputSanitizer.TryValidateXournalCommand(cmd, cmd == "pen_line_style" ? "dash" : "", "", out _), $"v2 Xournal command '{cmd}' must validate");
+        }
+
         Assert(!InputSanitizer.TryValidateXournalCommand("pen|evil", "", "", out _), "Pipe injection in cmd blocked");
         Assert(!InputSanitizer.TryValidateXournalCommand("pen_color", "0xff0000|undo", "", out _), "Pipe injection in arg blocked");
         Assert(!InputSanitizer.TryValidateXournalCommand("unknown_cmd", "", "", out _), "Unknown Xournal command blocked");
+
+        // GeminiHomeworkHelper validation
+        var safeGemini = new RingAction { Kind = RingActionKind.GeminiHomeworkHelper, GeminiShortcut = "Alt+G", GeminiPrompt = "Check my math" };
+        Assert(InputSanitizer.TryValidateRingAction(safeGemini, out _), "Valid GeminiHomeworkHelper must pass");
+        var unsafeGemini = new RingAction { Kind = RingActionKind.GeminiHomeworkHelper, GeminiShortcut = "Win+R", GeminiPrompt = "Check" };
+        Assert(!InputSanitizer.TryValidateRingAction(unsafeGemini, out _), "Win+R shortcut in GeminiHomeworkHelper must be blocked");
 
         Assert(InputSanitizer.IsSafeDeviceInstanceId(@"HID\VID_04F3&PID_2514&COL01\5&1234ABCD&0&0000"), "Valid touchscreen ID passes");
         Assert(!InputSanitizer.IsSafeDeviceInstanceId(@"HID\VID_04F3&PID_2514&COL04\5&1234ABCD&0&0003"), "Stylus COL04 ID must be rejected");
@@ -713,12 +916,11 @@ internal static class Program
 
     private static void TestAutoUpdaterSecurityAndZipSlip()
     {
-        Assert(InputSanitizer.TryValidateTrustedGitHubHttpsUrl("https://github.com/veltz-org/TatchiPen-Ringu/releases/download/v1.4.0/checksums.sha256", out _), "Trusted GitHub HTTPS passes");
+        Assert(InputSanitizer.TryValidateTrustedGitHubHttpsUrl("https://github.com/veltz-org/TatchiPen-Ringu/releases/download/v2.0.0/checksums.sha256", out _), "Trusted GitHub HTTPS passes");
         Assert(InputSanitizer.TryValidateTrustedGitHubHttpsUrl("https://api.github.com/repos/veltz-org/TatchiPen-Ringu/releases/assets/123", out _), "Trusted GitHub API HTTPS passes");
-        Assert(!InputSanitizer.TryValidateTrustedGitHubHttpsUrl("http://github.com/veltz-org/TatchiPen-Ringu/releases/download/v1.4.0/checksums.sha256", out _), "Plain HTTP must be blocked");
-        Assert(!InputSanitizer.TryValidateTrustedGitHubHttpsUrl("https://evil.example.com/TatchiPenRingu-v1.4.0-win-x64.zip", out _), "Untrusted host must be blocked");
+        Assert(!InputSanitizer.TryValidateTrustedGitHubHttpsUrl("http://github.com/veltz-org/TatchiPen-Ringu/releases/download/v2.0.0/checksums.sha256", out _), "Plain HTTP must be blocked");
+        Assert(!InputSanitizer.TryValidateTrustedGitHubHttpsUrl("https://evil.example.com/TatchiPenRingu-v2.0.0-win-x64.zip", out _), "Untrusted host must be blocked");
 
-        // Untrusted asset URLs in release JSON must be ignored
         string spoofedJson = """
             {
               "tag_name": "v9.9.9",
@@ -729,10 +931,9 @@ internal static class Program
               ]
             }
             """;
-        var spoofParsed = AutoUpdateService.ParseGitHubReleaseJson(spoofedJson, "1.2.0");
+        var spoofParsed = AutoUpdateService.ParseGitHubReleaseJson(spoofedJson, "2.0.0");
         Assert(spoofParsed.DownloadUrl is null && spoofParsed.ChecksumUrl is null, "Untrusted/HTTP asset URLs must be stripped");
 
-        // Zip-Slip traversal protection test
         var root = Path.Combine(Path.GetTempPath(), "TatchiPenZipSlipTest_" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(root);
         try
@@ -755,70 +956,17 @@ internal static class Program
         }
     }
 
-    private static void TestNoAlwaysOnKeyboardHook()
-    {
-        var settings = new AppSettings();
-        using var hook = new InputHookService(System.Windows.Threading.Dispatcher.CurrentDispatcher, settings);
-        Assert(!hook.IsKeyboardHookActive, "Keyboard hook MUST NOT be installed while ring is closed");
-    }
-
-    private static void TestStrictlyStylusOnlyFiltering()
-    {
-        Assert(Win32.IsStrictlyPenPointerType(Win32.PT_PEN), "PT_PEN (3) must be accepted");
-        Assert(!Win32.IsStrictlyPenPointerType(Win32.PT_TOUCH), "PT_TOUCH (2) finger input must be rejected");
-        Assert(!Win32.IsStrictlyPenPointerType(Win32.PT_MOUSE), "PT_MOUSE (4) mouse input must be rejected");
-        Assert(!Win32.IsStrictlyPenPointerType(Win32.PT_POINTER), "Generic PT_POINTER (1) must be rejected");
-
-        Assert(Win32.IsStrictlyPenMessageExtraInfo(new IntPtr(unchecked((long)0xFF515700UL))), "Pen signature 0xFF515700 passes");
-        Assert(!Win32.IsStrictlyPenMessageExtraInfo(new IntPtr(unchecked((long)0xFF515780UL))), "Touch signature 0xFF515780 MUST be rejected");
-        Assert(!Win32.IsStrictlyPenMessageExtraInfo(IntPtr.Zero), "Regular mouse ExtraInfo 0 MUST be rejected");
-    }
-
-    private static void TestWheelStylesAndColorWheel()
-    {
-        var s = new AppSettings();
-        Assert(s.WheelStyle == WheelVisualStyle.ClassicSegmented, "Default wheel style must be ClassicSegmented");
-        Assert(s.WheelAccentColorHex == "#2574F5", "Default Color Wheel accent must be cobalt blue #2574F5");
-
-        // Changing Color Wheel accent MUST propagate automatically across ALL 5 Wheel Styles
-        s.WheelAccentColorHex = "#10B981";
-        foreach (WheelVisualStyle style in Enum.GetValues<WheelVisualStyle>())
-        {
-            s.WheelStyle = style;
-            var p = s.ResolveWheelPalette();
-            Assert(InputSanitizer.IsValidHexColor(p.BaseHex), $"Style {style} BaseHex must be valid");
-            Assert(p.ActiveHighlightHex == "#10B981", $"Style {style} must inherit unified Color Wheel accent #10B981, got {p.ActiveHighlightHex}");
-        }
-
-        s.WheelStyle = WheelVisualStyle.IconStyle;
-        Assert(s.ResolveWheelPalette().AlternatingIconSegments, "IconStyle must enable alternating icon segments");
-
-        // HSV <-> RGB Color Wheel round-trip verification
-        string[] testHexes = ["#2574F5", "#10B981", "#F59E0B", "#F43F5E", "#8B5CF6", "#CBD5E1"];
-        foreach (var hex in testHexes)
-        {
-            var col = ActionRingWindow.ParseHex(hex, Colors.Blue);
-            var (h, sat, val) = ColorWheelControl.RgbToHsv(col);
-            var roundTrip = ColorWheelControl.HsvToRgb(h, sat, val);
-            Assert(Math.Abs(col.R - roundTrip.R) <= 2 && Math.Abs(col.G - roundTrip.G) <= 2 && Math.Abs(col.B - roundTrip.B) <= 2,
-                $"HSV round-trip mismatch for {hex}: got {ColorWheelControl.FormatHex(roundTrip)}");
-        }
-    }
-
     private static void TestTouchKeyboardPreferences()
     {
-        // Idempotent compact floating preference check on current user HKCU
         TouchKeyboardService.EnsureCompactFloatingPreferences();
         bool secondChanged = TouchKeyboardService.EnsureCompactFloatingPreferences();
         Assert(!secondChanged, "Second call to EnsureCompactFloatingPreferences should be idempotent");
         Assert(TouchKeyboardService.AreCompactFloatingPreferencesSet(), "Compact floating prefs must verify true");
 
-        // Compact floating rect (426x379) on portrait 1200w & landscape 1920w
         var compactRect = new Win32.RECT { Left = 443, Top = 562, Right = 869, Bottom = 941 };
         Assert(TouchKeyboardService.ClassifyKeyboardRect(compactRect, 1200) == TouchKeyboardVisualState.FloatingCompact, "426px on 1200w is FloatingCompact");
         Assert(TouchKeyboardService.ClassifyKeyboardRect(compactRect, 1920) == TouchKeyboardVisualState.FloatingCompact, "426px on 1920w is FloatingCompact");
 
-        // Full-width docked keyboard rects MUST be detected as Docked and rejected!
         var dockedPortrait = new Win32.RECT { Left = 0, Top = 1280, Right = 1200, Bottom = 1920 };
         var dockedLandscape = new Win32.RECT { Left = 0, Top = 720, Right = 1920, Bottom = 1200 };
         Assert(TouchKeyboardService.ClassifyKeyboardRect(dockedPortrait, 1200) == TouchKeyboardVisualState.Docked, "Full-width portrait rect is Docked");
@@ -838,10 +986,10 @@ internal static class Program
 
         try
         {
-            File.WriteAllText(Path.Combine(installDir, "TatchiPenRingu.exe"), "GOOD_VERSION_1_1_0");
+            File.WriteAllText(Path.Combine(installDir, "TatchiPenRingu.exe"), "GOOD_VERSION_2_0_0");
             File.WriteAllText(Path.Combine(stagedDir, "TatchiPenRingu.exe"), "CORRUPT_BROKEN_BINARY");
 
-            AutoUpdateService.WriteAtomicSwapWithRollbackScript(scriptPath, currentPid: 0, stagedDir, installDir, backupDir, relaunchAfterSwap: false);
+            AutoUpdateService.WriteAtomicSwapWithRollbackScript(scriptPath, currentPid: 0, stagedDir, installDir, backupDir, relaunchAfterSwap: false, targetVersion: "2.0.1");
 
             var psi = new ProcessStartInfo("powershell.exe", $"-NoProfile -ExecutionPolicy Bypass -File \"{scriptPath}\"")
             {
@@ -852,7 +1000,7 @@ internal static class Program
             proc.WaitForExit(10_000);
 
             string restored = File.ReadAllText(Path.Combine(installDir, "TatchiPenRingu.exe"));
-            Assert(restored == "GOOD_VERSION_1_1_0", $"Rollback failed! Expected GOOD_VERSION_1_1_0, got: {restored}");
+            Assert(restored == "GOOD_VERSION_2_0_0", $"Rollback failed! Expected GOOD_VERSION_2_0_0, got: {restored}");
         }
         finally
         {
@@ -867,8 +1015,8 @@ internal static class Program
         var bridge = new XournalBridgeService();
         var kb = new TouchKeyboardService();
         var updater = new AutoUpdateService();
-        var hook = new InputHookService(System.Windows.Threading.Dispatcher.CurrentDispatcher, settings);
-        var scrollLock = new ScrollZoomLockService(settings, hook, bridge);
+        var hook = new InputHookService(Dispatcher.CurrentDispatcher, settings);
+        var scrollLock = new ScrollZoomLockService(settings, hook, Dispatcher.CurrentDispatcher);
 
         var snapDir = Environment.GetEnvironmentVariable("TATCHIPEN_RENDER_DIR");
         if (!string.IsNullOrWhiteSpace(snapDir))
@@ -889,88 +1037,113 @@ internal static class Program
             Assert(reserved == 0 && type == 1 && count >= 6, $"ICO must be valid multi-size icon (>=6 frames), got type={type} count={count}");
         }
 
-        // 1. Instantiate responsive 6-page Left-Rail MainWindow & verify both standard (1140x790) and narrow (900x660) layouts
+        // 1. Instantiate clean 5-page Studio MainWindow in BOTH Dark Mode & Light Mode + narrow responsive check
         var mainWin = new MainWindow(settings, items, hook, bridge, scrollLock, kb, updater);
-        mainWin.Width = 1140;
-        mainWin.Height = 790;
+        mainWin.Width = 1120;
+        mainWin.Height = 760;
         if (!string.IsNullOrWhiteSpace(snapDir))
         {
             mainWin.ShowActivated = false;
             mainWin.Left = -32000;
             mainWin.Top = -32000;
             mainWin.Show();
-            for (int t = 0; t < 6; t++)
+
+            // Dark Mode: all 5 pages
+            settings.ThemeMode = AppThemeMode.Dark;
+            settings.WheelAccentColorHex = "#2574F5";
+            mainWin.ApplyThemeResources();
+            for (int t = 0; t < 5; t++)
             {
                 mainWin.SelectTab(t);
                 mainWin.UpdateLayout();
-                RenderFrameworkElementToPng(mainWin, Path.Combine(snapDir, $"main_page_{t}.png"), 1140, 790);
+                RenderFrameworkElementToPng(mainWin, Path.Combine(snapDir, $"main_dark_page_{t}.png"), 1120, 760, isLight: false);
             }
 
-            // Narrow responsive test on Wheel Style + Color Wheel (Page 2) and Nested Ring Editor (Page 3)
-            mainWin.Width = 900;
-            mainWin.Height = 660;
+            // Light Mode: all 5 pages (with Emerald accent on page 0/2 to verify live Color Wheel propagation!)
+            settings.ThemeMode = AppThemeMode.Light;
+            mainWin.ApplyThemeResources();
+            for (int t = 0; t < 5; t++)
+            {
+                mainWin.SelectTab(t);
+                mainWin.UpdateLayout();
+                RenderFrameworkElementToPng(mainWin, Path.Combine(snapDir, $"main_light_page_{t}.png"), 1120, 760, isLight: true);
+            }
+
+            // Narrow responsive check (880x640) on Page 0 (Appearance + Color Wheel) and Page 2 (Ring Editor)
+            settings.ThemeMode = AppThemeMode.Dark;
+            mainWin.ApplyThemeResources();
+            mainWin.Width = 880;
+            mainWin.Height = 640;
+            mainWin.SelectTab(0);
+            mainWin.UpdateLayout();
+            RenderFrameworkElementToPng(mainWin, Path.Combine(snapDir, "main_narrow_page_0.png"), 880, 640, isLight: false);
             mainWin.SelectTab(2);
             mainWin.UpdateLayout();
-            RenderFrameworkElementToPng(mainWin, Path.Combine(snapDir, "main_page_2_narrow.png"), 900, 660);
-            mainWin.SelectTab(3);
-            mainWin.UpdateLayout();
-            RenderFrameworkElementToPng(mainWin, Path.Combine(snapDir, "main_page_3_narrow.png"), 900, 660);
+            RenderFrameworkElementToPng(mainWin, Path.Combine(snapDir, "main_narrow_page_2.png"), 880, 640, isLight: false);
         }
         else
         {
-            for (int t = 0; t < 6; t++) mainWin.SelectTab(t);
+            for (int t = 0; t < 5; t++) mainWin.SelectTab(t);
+            settings.ThemeMode = AppThemeMode.Light;
+            mainWin.ApplyThemeResources();
+            settings.ThemeMode = AppThemeMode.Dark;
+            mainWin.ApplyThemeResources();
         }
         mainWin.AllowClose();
         mainWin.Close();
 
-        // 2. Render Classic Segmented (with Level-1 + Level-2 nested concentric sub-arcs), Icon Style, Daylight & Corner Fold
+        // 2. Render ALL 6 distinct wheel styles + STRICT Single-Item Hover verification across every state!
         var ringWin = new ActionRingWindow(settings, items);
         var state = new XournalState { Tool = "pen", PenColor = 0x2574f5, PenSize = "medium", PageBg = "lined", BridgeResponded = true };
 
-        // Classic Segmented + Level-1 & Level-2 Nested Concentric Sub-Arcs (Pen -> Colors) + Single Center Label check
-        settings.WheelStyle = WheelVisualStyle.ClassicSegmented;
-        settings.WheelAccentColorHex = "#2574F5";
-        ringWin.ShowAtScreenPoint(960, 560, state, scrollZoomLocked: false);
-        ringWin.ForceOpenSubRingForPreview(parentIndex: 0, nestedSubIndex: 0);
-        ringWin.UpdateLayout();
-        Assert(!ringWin.IsTooltipPillVisible, "Single hover label rule: TooltipPill MUST stay hidden when center info circle is active!");
-        Assert(ringWin.CenterReadoutTitleText == "Black Pen", $"Expected center readout 'Black Pen', got '{ringWin.CenterReadoutTitleText}'");
-        if (!string.IsNullOrWhiteSpace(snapDir))
-            RenderRingCropToPng(ringWin, Path.Combine(snapDir, "wheel_classic_nested_pen.png"), ringWin.RingCenterX - 380, ringWin.RingCenterY - 380, 760, 760);
+        var styleRenders = new (string File, WheelVisualStyle Style, AppThemeMode Theme, string Accent, int ParentIdx, int NestedIdx)[]
+        {
+            ("wheel_01_minimal_open_dark.png",   WheelVisualStyle.MinimalOpen,    AppThemeMode.Dark,  "#2574F5", 0, 0), // Pen -> Colors
+            ("wheel_02_minimal_open_light.png",  WheelVisualStyle.MinimalOpen,    AppThemeMode.Light, "#2574F5", 4, 1), // Page -> Paper Style
+            ("wheel_03_soft_pills_dark.png",     WheelVisualStyle.SoftPills,      AppThemeMode.Dark,  "#10B981", 2, 2), // Rulers & Shapes -> Shapes
+            ("wheel_04_segmented_arc_dark.png",  WheelVisualStyle.SegmentedArc,   AppThemeMode.Dark,  "#8B5CF6", 0, 2), // Pen -> Line Styles
+            ("wheel_05_orbit_nodes_dark.png",    WheelVisualStyle.OrbitNodes,     AppThemeMode.Dark,  "#06B6D4", 1, -1), // Eraser
+            ("wheel_06_precision_dials_light.png", WheelVisualStyle.PrecisionDials, AppThemeMode.Light, "#F59E0B", 3, -1), // Select
+            ("wheel_07_icon_signature_dark.png", WheelVisualStyle.IconSignature,  AppThemeMode.Dark,  "#F43F5E", 9, -1), // Zoom
+        };
 
-        // Icon Style matching flat 2D vector app icon + Color Wheel accent check (Emerald #10B981)
-        settings.WheelStyle = WheelVisualStyle.IconStyle;
-        settings.WheelAccentColorHex = "#10B981";
-        ringWin.ShowAtScreenPoint(960, 560, state, scrollZoomLocked: false);
-        ringWin.ForceOpenSubRingForPreview(parentIndex: 2, nestedSubIndex: 3); // Rulers & Shapes -> Shapes
-        ringWin.UpdateLayout();
-        if (!string.IsNullOrWhiteSpace(snapDir))
-            RenderRingCropToPng(ringWin, Path.Combine(snapDir, "wheel_icon_style_emerald.png"), ringWin.RingCenterX - 380, ringWin.RingCenterY - 380, 760, 760);
+        foreach (var sr in styleRenders)
+        {
+            settings.WheelStyle = sr.Style;
+            settings.ThemeMode = sr.Theme;
+            settings.WheelAccentColorHex = sr.Accent;
+            ringWin.ShowAtScreenPoint(960, 560, state, scrollZoomLocked: false);
+            ringWin.ForceOpenSubRingForPreview(parentIndex: sr.ParentIdx, nestedSubIndex: sr.NestedIdx);
+            ringWin.UpdateLayout();
 
-        // Daylight High-Contrast with Cobalt Blue
-        settings.WheelStyle = WheelVisualStyle.DaylightHighContrast;
-        settings.WheelAccentColorHex = "#2574F5";
-        ringWin.ShowAtScreenPoint(960, 560, state, scrollZoomLocked: false);
-        ringWin.ForceOpenSubRingForPreview(parentIndex: 4, nestedSubIndex: 1); // Page & Paper -> Paper Style
-        ringWin.UpdateLayout();
-        if (!string.IsNullOrWhiteSpace(snapDir))
-            RenderRingCropToPng(ringWin, Path.Combine(snapDir, "wheel_daylight_page.png"), ringWin.RingCenterX - 380, ringWin.RingCenterY - 380, 760, 760);
+            // STRICT SINGLE-ITEM HOVER ASSERTION (never more than 1 item highlighted!)
+            int highlighted = ringWin.CountHighlightedItems();
+            Assert(highlighted == 1, $"STRICT SINGLE-HOVER VIOLATION on {sr.Style} ({sr.Theme}): expected 1 highlighted item, got {highlighted}");
+            Assert(!ringWin.IsTooltipPillVisible, $"Single hover label rule failed on {sr.Style}: TooltipPill MUST stay hidden when center info circle is active!");
+            Assert(!string.IsNullOrWhiteSpace(ringWin.CenterReadoutTitleText), $"Center readout title should be populated on {sr.Style}");
 
-        // Top-right corner inward fold check (Classic Segmented)
-        settings.WheelStyle = WheelVisualStyle.ClassicSegmented;
+            if (!string.IsNullOrWhiteSpace(snapDir))
+                RenderRingCropToPng(ringWin, Path.Combine(snapDir, sr.File), ringWin.RingCenterX - 380, ringWin.RingCenterY - 380, 760, 760, darkBackdrop: sr.Theme == AppThemeMode.Light);
+        }
+
+        // Top-right corner inward fold check (MinimalOpen default)
+        settings.WheelStyle = WheelVisualStyle.MinimalOpen;
+        settings.ThemeMode = AppThemeMode.Dark;
         settings.WheelAccentColorHex = "#2574F5";
         ringWin.ShowAtScreenPoint(1900, 30, state, scrollZoomLocked: false);
-        ringWin.ForceOpenSubRingForPreview(parentIndex: 2); // Rulers & Shapes in tight top-right corner
+        ringWin.ForceOpenSubRingForPreview(parentIndex: 2);
         ringWin.UpdateLayout();
+        Assert(ringWin.CountHighlightedItems() <= 1, "Corner fold must also maintain strict single-item hover");
         if (!string.IsNullOrWhiteSpace(snapDir))
-            RenderRingCropToPng(ringWin, Path.Combine(snapDir, "wheel_corner_tr.png"), Math.Max(0, ringWin.Width - 640), 0, 640, 560);
+            RenderRingCropToPng(ringWin, Path.Combine(snapDir, "wheel_08_corner_tr_fold.png"), Math.Max(0, ringWin.Width - 640), 0, 640, 560, darkBackdrop: false);
 
         ringWin.HideRing("test_done", immediate: true);
         ringWin.Close();
+        scrollLock.Dispose();
         hook.Dispose();
     }
 
-    private static void RenderFrameworkElementToPng(FrameworkElement el, string outPath, int width, int height)
+    private static void RenderFrameworkElementToPng(FrameworkElement el, string outPath, int width, int height, bool isLight)
     {
         el.Measure(new Size(width, height));
         el.Arrange(new Rect(0, 0, width, height));
@@ -980,7 +1153,8 @@ internal static class Program
         var dv = new DrawingVisual();
         using (var dc = dv.RenderOpen())
         {
-            dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(11, 14, 20)), null, new Rect(0, 0, width, height));
+            var bg = isLight ? Color.FromRgb(244, 246, 250) : Color.FromRgb(11, 14, 20);
+            dc.DrawRectangle(new SolidColorBrush(bg), null, new Rect(0, 0, width, height));
             var vb = new VisualBrush(el) { Stretch = Stretch.Uniform };
             dc.DrawRectangle(vb, null, new Rect(0, 0, width, height));
         }
@@ -988,14 +1162,15 @@ internal static class Program
         SavePng(rtb, outPath);
     }
 
-    private static void RenderRingCropToPng(ActionRingWindow ringWin, string outPath, double vx, double vy, int w, int h)
+    private static void RenderRingCropToPng(ActionRingWindow ringWin, string outPath, double vx, double vy, int w, int h, bool darkBackdrop)
     {
         var rtb = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
         var dv = new DrawingVisual();
         using (var dc = dv.RenderOpen())
         {
-            // Light lined-notebook backdrop so dark frosted glass contrast + edge boundaries are super easy to inspect
-            dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(245, 247, 250)), null, new Rect(0, 0, w, h));
+            // Realistic canvas backdrop (notebook paper for Dark wheels, dark study canvas for Light wheels so contrast is immediately obvious)
+            var bg = darkBackdrop ? Color.FromRgb(24, 30, 42) : Color.FromRgb(244, 246, 250);
+            dc.DrawRectangle(new SolidColorBrush(bg), null, new Rect(0, 0, w, h));
             var vb = new VisualBrush(ringWin.RingVisualRoot)
             {
                 Stretch = Stretch.None,

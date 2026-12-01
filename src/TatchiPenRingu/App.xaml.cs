@@ -18,6 +18,7 @@ public partial class App : Application
     private TouchKeyboardService? _touchKeyboard;
     private ClipboardService? _clipboard;
     private AppLauncherService? _appLauncher;
+    private GeminiHelperService? _geminiHelper;
     private ScrollZoomLockService? _scrollLock;
     private AutoUpdateService? _updater;
     private ActionRingWindow? _ringWindow;
@@ -93,10 +94,11 @@ public partial class App : Application
         _touchKeyboard = new TouchKeyboardService();
         _clipboard = new ClipboardService();
         _appLauncher = new AppLauncherService();
+        _geminiHelper = new GeminiHelperService();
         _updater = new AutoUpdateService();
 
         _inputHook = new InputHookService(Dispatcher, _settings);
-        _scrollLock = new ScrollZoomLockService(_settings, _inputHook, _bridge);
+        _scrollLock = new ScrollZoomLockService(_settings, _inputHook, Dispatcher);
         await _scrollLock.InitializeAsync();
 
         _ringWindow = new ActionRingWindow(_settings, _ringLayout);
@@ -114,7 +116,7 @@ public partial class App : Application
         _trayIcon = new TrayIconService();
         _trayIcon.OpenSettingsRequested += () => ShowMainWindow(tabIndex: 0);
         _trayIcon.OpenTesterRequested += () => ShowMainWindow(tabIndex: 1);
-        _trayIcon.OpenEditorRequested += () => ShowMainWindow(tabIndex: 3);
+        _trayIcon.OpenEditorRequested += () => ShowMainWindow(tabIndex: 2);
         _trayIcon.TestRingRequested += ShowTestRingAtCursor;
         _trayIcon.ToggleScrollLockRequested += async () =>
         {
@@ -125,7 +127,7 @@ public partial class App : Application
         };
         _trayIcon.OpenKeyboardRequested += async () =>
         {
-            if (_touchKeyboard is not null) await _touchKeyboard.OpenFloatingCompactKeyboardAsync();
+            if (_touchKeyboard is not null) await _touchKeyboard.OpenFloatingCompactKeyboardAsync(_targetForegroundHwnd);
         };
         _trayIcon.ToggleTriggersRequested += () =>
         {
@@ -137,7 +139,7 @@ public partial class App : Application
         };
         _trayIcon.CheckUpdatesRequested += async () =>
         {
-            ShowMainWindow(tabIndex: 5);
+            ShowMainWindow(tabIndex: 4);
             if (_mainWindow is not null) await _mainWindow.TriggerUpdateCheckAsync();
         };
         _trayIcon.ExitRequested += () =>
@@ -155,6 +157,7 @@ public partial class App : Application
             _ = Dispatcher.BeginInvoke(() =>
             {
                 _trayIcon?.UpdateState(locked, _settings.TriggersEnabled);
+                _ringWindow?.UpdateLiveState(_bridge.LastState, locked);
                 _mainWindow?.RefreshOverviewStatus();
             });
         };
@@ -170,12 +173,8 @@ public partial class App : Application
         {
             if (_scrollLock is not null)
             {
-                await _scrollLock.OnForegroundChangedAsync(Win32.IsXournalWindow(hwnd));
+                await _scrollLock.OnForegroundChangedAsync(hwnd);
             }
-        };
-        _inputHook.FingerTouchEndedInXournal += hwnd =>
-        {
-            _ = _scrollLock?.OnFingerTouchEndedInXournalAsync(hwnd);
         };
         _inputHook.PenHoverMovedWhileRingOpen += (sx, sy, _) =>
         {
@@ -188,8 +187,8 @@ public partial class App : Application
             {
                 if (msg == "SHOW_SETTINGS") ShowMainWindow(0);
                 else if (msg == "SHOW_TESTER") ShowMainWindow(1);
-                else if (msg == "SHOW_STYLE") ShowMainWindow(2);
-                else if (msg == "SHOW_EDITOR") ShowMainWindow(3);
+                else if (msg == "SHOW_STYLE") ShowMainWindow(0);
+                else if (msg == "SHOW_EDITOR") ShowMainWindow(2);
                 else if (msg == "SHOW_RING") ShowTestRingAtCursor();
             });
         };
@@ -273,23 +272,20 @@ public partial class App : Application
 
     private async void OnRingActionSelected(RingAction action, string label)
     {
-        if (_bridge is null || _touchKeyboard is null || _clipboard is null || _appLauncher is null || _scrollLock is null || _settings is null)
+        if (_bridge is null || _touchKeyboard is null || _clipboard is null || _appLauncher is null || _geminiHelper is null || _scrollLock is null || _settings is null)
             return;
 
-        // Wait briefly after pointer-up so stylus/mouse release settles cleanly before dispatching shortcuts or Shell UI
-        await Task.Delay(35);
+        // Wait briefly after pointer-up so stylus release settles cleanly before dispatching shortcuts or Shell UI
+        await Task.Delay(action.KeepWheelOpen ? 20 : 35);
 
         try
         {
             switch (action.Kind)
             {
                 case RingActionKind.XournalCommand:
-                    bool ok = await _bridge.ExecuteCommandAsync(_targetForegroundHwnd, action.Command, action.Arg1, action.Arg2);
-                    if (ok && (action.Command.StartsWith("zoom_", StringComparison.OrdinalIgnoreCase) ||
-                               action.Command.StartsWith("page_", StringComparison.OrdinalIgnoreCase)))
-                    {
-                        _scrollLock.RefreshAnchorFromState(_bridge.LastState);
-                    }
+                    await _bridge.ExecuteCommandAsync(_targetForegroundHwnd, action.Command, action.Arg1, action.Arg2);
+                    if (action.KeepWheelOpen)
+                        _ = Dispatcher.BeginInvoke(() => _ringWindow?.UpdateLiveState(_bridge.LastState, _scrollLock.IsLocked));
                     break;
 
                 case RingActionKind.CustomShortcut:
@@ -300,17 +296,21 @@ public partial class App : Application
                     await _appLauncher.OpenUrlOrAppAsync(action.UrlOrApp, action.WindowMatch);
                     break;
 
+                case RingActionKind.GeminiHomeworkHelper:
+                    await _geminiHelper.RunHomeworkHelperAsync(_targetForegroundHwnd, action, _bridge);
+                    break;
+
                 case RingActionKind.ToggleScrollZoomLock:
                     bool locked = await _scrollLock.ToggleAsync(_targetForegroundHwnd);
                     string modeDesc = _scrollLock.IsHardwareTouchTaskReady
-                        ? "Hardware finger-touch mute + wheel lock active."
-                        : "Wheel/trackpad blocked + Xournal++ Zoom/Page Anchor Lock active.";
-                    _trayIcon?.ShowBalloon("Scroll & Zoom Palm Guard",
-                        locked ? $"LOCKED: {modeDesc}" : "Scroll & Zoom UNLOCKED");
+                        ? "Hardware finger-touch mute active (stylus & rulers stay 100% smooth)."
+                        : "PT_TOUCH Finger Shield active (zero snap-back; stylus & rulers stay 100% smooth).";
+                    _trayIcon?.ShowBalloon("Pen Lock",
+                        locked ? $"LOCKED: {modeDesc}" : "Pen Lock UNLOCKED");
                     break;
 
                 case RingActionKind.OpenCompactKeyboard:
-                    await _touchKeyboard.OpenFloatingCompactKeyboardAsync();
+                    await _touchKeyboard.OpenFloatingCompactKeyboardAsync(_targetForegroundHwnd);
                     break;
 
                 case RingActionKind.OpenClipboardHistory:
@@ -321,8 +321,8 @@ public partial class App : Application
                     await _bridge.ExecuteCommandAsync(_targetForegroundHwnd, action.Command, action.Arg1, action.Arg2);
                     if (action.ForceCompactKeyboard || _settings.AutoOpenCompactKeyboardOnText)
                     {
-                        await Task.Delay(45);
-                        await _touchKeyboard.OpenFloatingCompactKeyboardAsync();
+                        await Task.Delay(55);
+                        await _touchKeyboard.OpenFloatingCompactKeyboardAsync(_targetForegroundHwnd);
                     }
                     break;
             }

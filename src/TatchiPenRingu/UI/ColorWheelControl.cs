@@ -9,11 +9,12 @@ namespace TatchiPenRingu.UI;
 
 /// <summary>
 /// Interactive circular HSV Color Wheel control rendered directly via WriteableBitmap.
-/// Lets the user pick any accent color by tapping or dragging — zero hex typing required.
+/// Fully supports Mouse, Windows Ink Stylus, AND Touch dragging inside ScrollViewers without
+/// scroll/pan hijacking — tap or drag anywhere on the wheel to update all wheel styles live!
 /// </summary>
 public sealed class ColorWheelControl : Grid
 {
-    private const int BitmapPx = 224;
+    private const int BitmapPx = 240;
     private readonly WriteableBitmap _bitmap;
     private readonly Image _wheelImage;
     private readonly Canvas _overlayCanvas;
@@ -24,7 +25,9 @@ public sealed class ColorWheelControl : Grid
     private double _hueDeg = 216.0;   // Default cobalt blue (#2574F5)
     private double _saturation = 0.85;
     private double _brightness = 0.96;
-    private bool _isDragging;
+    private bool _isMouseDragging;
+    private bool _isStylusDragging;
+    private int? _activeTouchId;
 
     public event Action<Color, string>? ColorChanged;
 
@@ -36,7 +39,7 @@ public sealed class ColorWheelControl : Grid
         get => _brightness;
         set
         {
-            double clamped = Math.Clamp(value, 0.25, 1.0);
+            double clamped = Math.Clamp(value, 0.30, 1.0);
             if (Math.Abs(clamped - _brightness) < 0.002) return;
             _brightness = clamped;
             RedrawWheelBitmap();
@@ -46,10 +49,16 @@ public sealed class ColorWheelControl : Grid
 
     public ColorWheelControl()
     {
-        Width = 176;
-        Height = 176;
+        Width = 172;
+        Height = 172;
         Cursor = Cursors.Hand;
-        Background = Brushes.Transparent;
+        // Alpha=1 guarantees 100% solid hit-testing across the entire control bounds in WPF
+        Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0));
+        IsManipulationEnabled = false;
+        Stylus.SetIsPressAndHoldEnabled(this, false);
+        Stylus.SetIsFlicksEnabled(this, false);
+        Stylus.SetIsTapFeedbackEnabled(this, false);
+        Stylus.SetIsTouchFeedbackEnabled(this, false);
 
         _bitmap = new WriteableBitmap(BitmapPx, BitmapPx, 96, 96, PixelFormats.Bgra32, null);
 
@@ -63,7 +72,7 @@ public sealed class ColorWheelControl : Grid
 
         _ringFrame = new Ellipse
         {
-            Stroke = new SolidColorBrush(Color.FromArgb(145, 203, 213, 225)),
+            Stroke = new SolidColorBrush(Color.FromArgb(165, 180, 196, 218)),
             StrokeThickness = 1.6,
             IsHitTestVisible = false
         };
@@ -75,19 +84,19 @@ public sealed class ColorWheelControl : Grid
 
         _selectorOuter = new Ellipse
         {
-            Width = 18,
-            Height = 18,
+            Width = 20,
+            Height = 20,
             Stroke = Brushes.White,
-            StrokeThickness = 2.6,
+            StrokeThickness = 2.8,
             Fill = Brushes.Transparent
         };
 
         _selectorInner = new Ellipse
         {
-            Width = 12,
-            Height = 12,
-            Stroke = new SolidColorBrush(Color.FromArgb(200, 15, 23, 42)),
-            StrokeThickness = 1.2,
+            Width = 13,
+            Height = 13,
+            Stroke = new SolidColorBrush(Color.FromArgb(220, 15, 23, 42)),
+            StrokeThickness = 1.3,
             Fill = new SolidColorBrush(SelectedColor)
         };
 
@@ -109,7 +118,7 @@ public sealed class ColorWheelControl : Grid
         var (h, s, v) = RgbToHsv(color);
         _hueDeg = h;
         _saturation = s;
-        _brightness = Math.Clamp(v, 0.25, 1.0);
+        _brightness = Math.Clamp(v, 0.30, 1.0);
         RedrawWheelBitmap();
         UpdateSelectorVisual();
         if (raiseEvent)
@@ -118,7 +127,7 @@ public sealed class ColorWheelControl : Grid
 
     public void SetBrightness(double value, bool raiseEvent)
     {
-        double clamped = Math.Clamp(value, 0.25, 1.0);
+        double clamped = Math.Clamp(value, 0.30, 1.0);
         if (Math.Abs(clamped - _brightness) < 0.002) return;
         _brightness = clamped;
         RedrawWheelBitmap();
@@ -127,10 +136,74 @@ public sealed class ColorWheelControl : Grid
             ColorChanged?.Invoke(SelectedColor, SelectedHex);
     }
 
+    // --- Direct Stylus Support (prevents ScrollViewer hijacking when dragging with pen!) ---
+    protected override void OnStylusDown(StylusDownEventArgs e)
+    {
+        base.OnStylusDown(e);
+        _isStylusDragging = true;
+        CaptureStylus();
+        UpdateFromPoint(e.GetPosition(this));
+        e.Handled = true;
+    }
+
+    protected override void OnStylusMove(StylusEventArgs e)
+    {
+        base.OnStylusMove(e);
+        if (_isStylusDragging && !e.InAir)
+        {
+            UpdateFromPoint(e.GetPosition(this));
+            e.Handled = true;
+        }
+    }
+
+    protected override void OnStylusUp(StylusEventArgs e)
+    {
+        base.OnStylusUp(e);
+        if (_isStylusDragging)
+        {
+            _isStylusDragging = false;
+            ReleaseStylusCapture();
+            e.Handled = true;
+        }
+    }
+
+    // --- Direct Touch Support (prevents ScrollViewer pan hijacking on touchscreen!) ---
+    protected override void OnTouchDown(TouchEventArgs e)
+    {
+        base.OnTouchDown(e);
+        _activeTouchId = e.TouchDevice.Id;
+        CaptureTouch(e.TouchDevice);
+        UpdateFromPoint(e.GetTouchPoint(this).Position);
+        e.Handled = true;
+    }
+
+    protected override void OnTouchMove(TouchEventArgs e)
+    {
+        base.OnTouchMove(e);
+        if (_activeTouchId == e.TouchDevice.Id)
+        {
+            UpdateFromPoint(e.GetTouchPoint(this).Position);
+            e.Handled = true;
+        }
+    }
+
+    protected override void OnTouchUp(TouchEventArgs e)
+    {
+        base.OnTouchUp(e);
+        if (_activeTouchId == e.TouchDevice.Id)
+        {
+            _activeTouchId = null;
+            ReleaseTouchCapture(e.TouchDevice);
+            e.Handled = true;
+        }
+    }
+
+    // --- Direct Mouse Support ---
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
     {
         base.OnMouseLeftButtonDown(e);
-        _isDragging = true;
+        if (_isStylusDragging || _activeTouchId.HasValue) return;
+        _isMouseDragging = true;
         CaptureMouse();
         UpdateFromPoint(e.GetPosition(this));
         e.Handled = true;
@@ -139,7 +212,7 @@ public sealed class ColorWheelControl : Grid
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        if (_isDragging && e.LeftButton == MouseButtonState.Pressed)
+        if (_isMouseDragging && e.LeftButton == MouseButtonState.Pressed)
         {
             UpdateFromPoint(e.GetPosition(this));
             e.Handled = true;
@@ -149,12 +222,19 @@ public sealed class ColorWheelControl : Grid
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
         base.OnMouseLeftButtonUp(e);
-        if (_isDragging)
+        if (_isMouseDragging)
         {
-            _isDragging = false;
+            _isMouseDragging = false;
             ReleaseMouseCapture();
             e.Handled = true;
         }
+    }
+
+    public void PickNormalizedPoint(double normX, double normY)
+    {
+        double w = ActualWidth > 10 ? ActualWidth : Width;
+        double h = ActualHeight > 10 ? ActualHeight : Height;
+        UpdateFromPoint(new Point(normX * w, normY * h));
     }
 
     private void UpdateFromPoint(Point pt)
@@ -233,7 +313,6 @@ public sealed class ColorWheelControl : Grid
 
                 var c = HsvToRgb(hue, sat, _brightness);
                 byte a = (byte)Math.Round(alpha * 255.0);
-                // WPF Bgra32 expects premultiplied channels for crisp anti-aliased edges
                 pixels[idx + 0] = (byte)((c.B * a) / 255);
                 pixels[idx + 1] = (byte)((c.G * a) / 255);
                 pixels[idx + 2] = (byte)((c.R * a) / 255);

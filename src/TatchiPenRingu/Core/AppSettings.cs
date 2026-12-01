@@ -13,6 +13,13 @@ public enum AppActivationMode
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
+public enum AppThemeMode
+{
+    Dark,
+    Light
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
 public enum StylusTriggerButton
 {
     FirstBarrelButton,   // Front/lower side barrel button (default: HID 0x44 BarrelSwitch, or auto-detected usage)
@@ -34,20 +41,27 @@ public enum StylusTriggerGesture
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum WheelVisualStyle
 {
-    ClassicSegmented,     // Default: clean dark segmented ring with outer arc accent, center info circle & crisp icons
-    IconStyle,            // Matches the flat 2D vector app icon: dark slate-navy base, matte light-gray & Color Wheel alternating segments
-    PrecisionTiles,       // Rounded squircle pads resting on a slim structural dial ring
-    DaylightHighContrast, // Accessible bright porcelain dial with dark charcoal ink & Color Wheel active accents
-    MinimalOpen           // Clean frameless open radial medallions with maximum canvas visibility
+    MinimalOpen,          // Default: frameless floating circular medallions with clean accent rims & maximum canvas visibility
+    SoftPills,            // Airy rounded-squircle floating pads with clean top notch markers
+    SegmentedArc,         // Sculpted modern floating annular arc petals with crisp radial seams
+    OrbitNodes,           // Minimal geometric orbital wireframe connecting precision circular nodes
+    PrecisionDials,       // Chamfered architectural octagonal instrument pads around a slim center dial
+    IconSignature,        // Bold geometric segmented dial echoing TatchiPen Ringu's flat 2D vector icon
+    // Legacy v1.5 aliases (mapped cleanly on load)
+    ClassicSegmented,
+    IconStyle,
+    PrecisionTiles,
+    DaylightHighContrast
 }
 
 public readonly record struct WheelPalette(
     string BaseHex,
     string SurfaceHex,
     string AltSegmentHex,
-    string BevelHex,
+    string BorderHex,
     string SegmentAccentHex,
     string ActiveHighlightHex,
+    string ActiveTextHex,
     string TextPrimaryHex,
     string TextSecondaryHex,
     string DividerHex,
@@ -71,16 +85,17 @@ public sealed class AppSettings
     public AppActivationMode ActivationMode { get; set; } = AppActivationMode.XournalOnly;
     public List<string> AllowedProcessNames { get; set; } = ["xournalpp"];
 
-    // Stylus Trigger Sensitivity
+    // Sensible tuned stylus timing defaults (kept clean in JSON without cluttering Settings UI)
     public int HoverShortPressMaxMs { get; set; } = 420;
     public int HoldTriggerMs { get; set; } = 220;
     public int DoubleTapWindowMs { get; set; } = 360;
     public int HoverHoldArmWindowMs { get; set; } = 480;
-    public int SubRingHoverDelayMs { get; set; } = 85;
+    public int SubRingHoverDelayMs { get; set; } = 75;
 
-    // Wheel Visual Customizations — Unified Color Wheel Accent applies across ALL Wheel Styles automatically!
-    public WheelVisualStyle WheelStyle { get; set; } = WheelVisualStyle.ClassicSegmented;
-    public string WheelAccentColorHex { get; set; } = "#2574F5"; // Cobalt blue matching flat 2D vector icon
+    // Theme, Wheel Style & Unified Color Wheel Accent
+    public AppThemeMode ThemeMode { get; set; } = AppThemeMode.Dark;
+    public WheelVisualStyle WheelStyle { get; set; } = WheelVisualStyle.MinimalOpen;
+    public string WheelAccentColorHex { get; set; } = "#2574F5";
     public double RingScale { get; set; } = 1.05;
     public double RingOpacity { get; set; } = 0.97;
     public bool ShowCenterReadout { get; set; } = true;
@@ -89,7 +104,7 @@ public sealed class AppSettings
     public double AnimationSpeed { get; set; } = 1.0;
     public bool ReducedMotion { get; set; } = false;
     public bool MagneticPullEnabled { get; set; } = true;
-    public double MagneticPullStrength { get; set; } = 0.72;
+    public double MagneticPullStrength { get; set; } = 0.68;
 
     // Hardware Touchscreen Palm Guard State
     public string? TouchScreenInstanceId { get; set; }
@@ -100,77 +115,147 @@ public sealed class AppSettings
         WriteIndented = true
     };
 
+    public static WheelVisualStyle NormalizeWheelStyle(WheelVisualStyle style) => style switch
+    {
+        WheelVisualStyle.ClassicSegmented => WheelVisualStyle.SegmentedArc,
+        WheelVisualStyle.IconStyle => WheelVisualStyle.IconSignature,
+        WheelVisualStyle.PrecisionTiles => WheelVisualStyle.SoftPills,
+        WheelVisualStyle.DaylightHighContrast => WheelVisualStyle.SegmentedArc,
+        _ => style
+    };
+
     public WheelPalette ResolveWheelPalette()
     {
         string accent = InputSanitizer.SanitizeHexColor(WheelAccentColorHex, "#2574F5");
+        bool isLight = ThemeMode == AppThemeMode.Light;
+        var normStyle = NormalizeWheelStyle(WheelStyle);
 
-        return WheelStyle switch
+        // Compute readable foreground on top of the active accent fill (WCAG luminance check)
+        string activeTextHex = IsBrightHex(accent) ? "#0F172A" : "#FFFFFF";
+
+        if (isLight)
         {
-            WheelVisualStyle.IconStyle => new WheelPalette(
-                BaseHex: "#182232",            // Solid dark slate-navy matching flat 2D vector icon
-                SurfaceHex: "#212F45",
-                AltSegmentHex: "#2B3B54",
-                BevelHex: "#4E6280",
-                SegmentAccentHex: "#CBD5E1",   // Matte light gray outer arc
-                ActiveHighlightHex: accent,    // Unified Color Wheel accent (default cobalt blue #2574F5)
+            return normStyle switch
+            {
+                WheelVisualStyle.IconSignature => new WheelPalette(
+                    BaseHex: "#E8EEF7",
+                    SurfaceHex: "#FFFFFF",
+                    AltSegmentHex: "#EFF4FC",
+                    BorderHex: "#94A3B8",
+                    SegmentAccentHex: "#64748B",
+                    ActiveHighlightHex: accent,
+                    ActiveTextHex: activeTextHex,
+                    TextPrimaryHex: "#0F172A",
+                    TextSecondaryHex: "#475569",
+                    DividerHex: "#CBD5E1",
+                    IsLight: true,
+                    AlternatingIconSegments: true),
+
+                WheelVisualStyle.OrbitNodes => new WheelPalette(
+                    BaseHex: "#F1F5FA",
+                    SurfaceHex: "#FFFFFF",
+                    AltSegmentHex: "#F8FAFC",
+                    BorderHex: "#94A3B8",
+                    SegmentAccentHex: "#64748B",
+                    ActiveHighlightHex: accent,
+                    ActiveTextHex: activeTextHex,
+                    TextPrimaryHex: "#0F172A",
+                    TextSecondaryHex: "#475569",
+                    DividerHex: "#CBD5E1",
+                    IsLight: true,
+                    AlternatingIconSegments: false),
+
+                _ => new WheelPalette(
+                    BaseHex: "#F3F6FB",
+                    SurfaceHex: "#FFFFFF",
+                    AltSegmentHex: "#EEF3FA",
+                    BorderHex: "#9EB0C7",
+                    SegmentAccentHex: "#475569",
+                    ActiveHighlightHex: accent,
+                    ActiveTextHex: activeTextHex,
+                    TextPrimaryHex: "#0F172A",
+                    TextSecondaryHex: "#475569",
+                    DividerHex: "#CBD5E1",
+                    IsLight: true,
+                    AlternatingIconSegments: false)
+            };
+        }
+
+        // Refined high-contrast Dark Mode palettes
+        return normStyle switch
+        {
+            WheelVisualStyle.IconSignature => new WheelPalette(
+                BaseHex: "#141D2B",
+                SurfaceHex: "#1E2B40",
+                AltSegmentHex: "#26354E",
+                BorderHex: "#556A8A",
+                SegmentAccentHex: "#CBD5E1",
+                ActiveHighlightHex: accent,
+                ActiveTextHex: activeTextHex,
                 TextPrimaryHex: "#F8FAFC",
-                TextSecondaryHex: "#C7D3E3",
-                DividerHex: "#101723",
+                TextSecondaryHex: "#B8C7DC",
+                DividerHex: "#0C121D",
                 IsLight: false,
                 AlternatingIconSegments: true),
 
-            WheelVisualStyle.PrecisionTiles => new WheelPalette(
-                BaseHex: "#141922",
-                SurfaceHex: "#1D2431",
-                AltSegmentHex: "#1D2431",
-                BevelHex: "#55647B",
-                SegmentAccentHex: "#C5D0DF",
-                ActiveHighlightHex: accent,
-                TextPrimaryHex: "#F8FAFC",
-                TextSecondaryHex: "#B8C6DA",
-                DividerHex: "#0B0F15",
-                IsLight: false,
-                AlternatingIconSegments: false),
-
-            WheelVisualStyle.DaylightHighContrast => new WheelPalette(
-                BaseHex: "#F1F5FA",
-                SurfaceHex: "#FFFFFF",
-                AltSegmentHex: "#E8EEF7",
-                BevelHex: "#64748B",
-                SegmentAccentHex: "#475569",
-                ActiveHighlightHex: accent,
-                TextPrimaryHex: "#0F172A",
-                TextSecondaryHex: "#334155",
-                DividerHex: "#CBD5E1",
-                IsLight: true,
-                AlternatingIconSegments: false),
-
-            WheelVisualStyle.MinimalOpen => new WheelPalette(
-                BaseHex: "#141922",
-                SurfaceHex: "#1B222F",
-                AltSegmentHex: "#1B222F",
-                BevelHex: "#55647B",
+            WheelVisualStyle.OrbitNodes => new WheelPalette(
+                BaseHex: "#101621",
+                SurfaceHex: "#192232",
+                AltSegmentHex: "#1E293B",
+                BorderHex: "#526582",
                 SegmentAccentHex: "#CBD5E1",
                 ActiveHighlightHex: accent,
+                ActiveTextHex: activeTextHex,
                 TextPrimaryHex: "#F8FAFC",
-                TextSecondaryHex: "#C0CDE0",
-                DividerHex: "#0C1016",
+                TextSecondaryHex: "#B6C6DC",
+                DividerHex: "#0A0E16",
                 IsLight: false,
                 AlternatingIconSegments: false),
 
-            _ => new WheelPalette( // ClassicSegmented (Default: clean dark segmented ring with outer arc accent & center info circle)
-                BaseHex: "#161B23",
-                SurfaceHex: "#202734",
-                AltSegmentHex: "#202734",
-                BevelHex: "#556276",
-                SegmentAccentHex: "#C8D3E0",
+            WheelVisualStyle.PrecisionDials => new WheelPalette(
+                BaseHex: "#121720",
+                SurfaceHex: "#1B2332",
+                AltSegmentHex: "#212B3D",
+                BorderHex: "#52637D",
+                SegmentAccentHex: "#CBD5E1",
                 ActiveHighlightHex: accent,
+                ActiveTextHex: activeTextHex,
                 TextPrimaryHex: "#F8FAFC",
-                TextSecondaryHex: "#B8C6DA",
-                DividerHex: "#0D1117",
+                TextSecondaryHex: "#B4C4DA",
+                DividerHex: "#0B0F16",
+                IsLight: false,
+                AlternatingIconSegments: false),
+
+            _ => new WheelPalette( // MinimalOpen (Default), SoftPills, SegmentedArc
+                BaseHex: "#131924",
+                SurfaceHex: "#1C2434",
+                AltSegmentHex: "#222C3F",
+                BorderHex: "#526582",
+                SegmentAccentHex: "#CBD5E1",
+                ActiveHighlightHex: accent,
+                ActiveTextHex: activeTextHex,
+                TextPrimaryHex: "#F8FAFC",
+                TextSecondaryHex: "#B8C7DC",
+                DividerHex: "#0B1018",
                 IsLight: false,
                 AlternatingIconSegments: false)
         };
+    }
+
+    public static bool IsBrightHex(string hex)
+    {
+        try
+        {
+            string h = hex.TrimStart('#');
+            if (h.Length == 8) h = h[2..];
+            if (h.Length != 6) return false;
+            int r = Convert.ToInt32(h[0..2], 16);
+            int g = Convert.ToInt32(h[2..4], 16);
+            int b = Convert.ToInt32(h[4..6], 16);
+            double lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0;
+            return lum >= 0.68;
+        }
+        catch { return false; }
     }
 
     public bool IsProcessAllowed(string? processName)
@@ -215,6 +300,23 @@ public sealed class AppSettings
                 loaded.TopButtonHidUsage = 0x3C;
             if (loaded.TriggerGesture == StylusTriggerGesture.DoubleRightClick)
                 loaded.TriggerGesture = StylusTriggerGesture.HoverShortPress;
+
+            // Smooth upgrade from v1.5 legacy styles (if user had DaylightHighContrast, auto-switch ThemeMode to Light!)
+            if (loaded.WheelStyle == WheelVisualStyle.DaylightHighContrast)
+            {
+                loaded.ThemeMode = AppThemeMode.Light;
+                loaded.WheelStyle = WheelVisualStyle.SegmentedArc;
+            }
+            else if (loaded.WheelStyle == WheelVisualStyle.ClassicSegmented)
+            {
+                // Upgrade default users cleanly to the new v2.0 MinimalOpen default!
+                loaded.WheelStyle = WheelVisualStyle.MinimalOpen;
+            }
+            else
+            {
+                loaded.WheelStyle = NormalizeWheelStyle(loaded.WheelStyle);
+            }
+
             loaded.WheelAccentColorHex = InputSanitizer.SanitizeHexColor(loaded.WheelAccentColorHex, "#2574F5");
             return loaded;
         }

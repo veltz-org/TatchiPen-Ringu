@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Windows.Threading;
 using TatchiPenRingu.Core;
 using TatchiPenRingu.Input;
 using TatchiPenRingu.Native;
@@ -6,12 +7,17 @@ using TatchiPenRingu.Native;
 namespace TatchiPenRingu.Services;
 
 /// <summary>
-/// Multi-layer Scroll &amp; Zoom Palm Guard for Xournal++ (runs 100% unprivileged asInvoker):
-///   Layer 1 (Zero Admin): Blocks wheel, horizontal wheel, trackpad scroll, and touch-emulated mouse scroll via WH_MOUSE_LL.
-///   Layer 2 (Zero Admin): Snapshots Xournal++'s locked Zoom &amp; Page via TatchiPenRinguBridge and automatically snaps back
-///                         any accidental finger pinch-zoom or page jump detected by the HID touchscreen monitor!
-///   Layer 3 (Optional 1-Time Standard UAC): Hardware-level finger touchscreen mute (HID\ELAN2514&amp;COL01 only — NEVER COL04 stylus)
-///                         with user-executable Scheduled Tasks and automatic crash/sleep/focus-change recovery.
+/// Zero-Snap-Back Pen Lock (Scroll &amp; Zoom Palm Guard) for Xournal++:
+///   Layer 1 (Zero Admin — Instant Out of the Box):
+///     - Event-driven PT_TOUCH input shield over Xournal++'s canvas when pen is lifted (absorbs finger scrolling &amp;
+///       pinch-zooming BEFORE Xournal++ ever receives them -> ZERO snap-back!).
+///     - Automatically flips 100% transparent the instant stylus enters hover range (~15mm above glass) so PT_PEN
+///       writing AND moving/rotating Xournal++ Setsquare &amp; Compass rulers work smoothly with zero interference.
+///     - Conditional WH_MOUSE_LL wheel/trackpad scroll blocker (installed ONLY while Pen Lock is ON for 0% idle battery use).
+///   Layer 2 (Optional 1-Time Standard UAC):
+///     - Hardware-level finger touchscreen mute (HID\ELAN2514&amp;COL01 only — NEVER COL04 stylus) via user-executable
+///       Scheduled Tasks for driver-level finger mute even during simultaneous palm+pen hover, with automatic
+///       crash/sleep/focus-loss recovery.
 /// </summary>
 public sealed class ScrollZoomLockService : IDisposable
 {
@@ -20,29 +26,29 @@ public sealed class ScrollZoomLockService : IDisposable
 
     private readonly AppSettings _settings;
     private readonly InputHookService _inputHook;
-    private readonly XournalBridgeService _bridge;
+    private readonly TouchShieldWindow _touchShield;
     private bool _isLocked;
     private bool _hardwareTouchCurrentlyDisabled;
     private bool _hardwareTasksInstalled;
     private string? _detectedTouchInstanceId;
-    private double _lockedZoom;
-    private int _lockedPage;
-    private long _lastRestoreMs;
-    private CancellationTokenSource? _restoreCts;
+    private IntPtr _activeXournalHwnd;
 
     public bool IsLocked => _isLocked;
     public bool IsHardwareTouchTaskReady => _hardwareTasksInstalled;
+    public bool IsTouchShieldActive => _touchShield.IsShieldActive;
     public string? DetectedTouchScreenId => _detectedTouchInstanceId;
-    public double LockedZoom => _lockedZoom;
-    public int LockedPage => _lockedPage;
 
     public event Action<bool>? LockStateChanged;
 
-    public ScrollZoomLockService(AppSettings settings, InputHookService inputHook, XournalBridgeService bridge)
+    public ScrollZoomLockService(AppSettings settings, InputHookService inputHook, Dispatcher dispatcher)
     {
         _settings = settings;
         _inputHook = inputHook;
-        _bridge = bridge;
+        _touchShield = new TouchShieldWindow(dispatcher);
+
+        _inputHook.PenInRangeChanged += inRange => _touchShield.SetPenInRange(inRange);
+        _inputHook.RealMouseMovedWhileLocked += nowMs => _touchShield.NotifyRealMouseMoved(nowMs);
+        _inputHook.RingVisibilityChanged += visible => _touchShield.SetRingVisible(visible);
     }
 
     public async Task InitializeAsync()
@@ -67,7 +73,7 @@ public sealed class ScrollZoomLockService : IDisposable
             _settings.Save();
         }
 
-        AppLogger.Info($"ScrollZoomLockService ready (touchId={_detectedTouchInstanceId ?? "none"}, hwTaskReady={_hardwareTasksInstalled})");
+        AppLogger.Info($"ScrollZoomLockService ready (zeroSnapBack=True, touchId={_detectedTouchInstanceId ?? "none"}, hwTaskReady={_hardwareTasksInstalled})");
     }
 
     public async Task<bool> ToggleAsync(IntPtr targetXournalHwnd = default)
@@ -86,19 +92,61 @@ public sealed class ScrollZoomLockService : IDisposable
 
         if (locked)
         {
-            // Layer 2 (Zero-Admin): Snapshot exact Xournal++ zoom & page so accidental finger pinch-zooms/page jumps auto-revert!
-            IntPtr xHwnd = targetXournalHwnd != IntPtr.Zero ? targetXournalHwnd : Win32.GetForegroundWindow();
+            IntPtr xHwnd = targetXournalHwnd != IntPtr.Zero && Win32.IsXournalWindow(targetXournalHwnd)
+                ? targetXournalHwnd
+                : Win32.GetForegroundWindow();
+
             if (Win32.IsXournalWindow(xHwnd))
             {
-                var st = await _bridge.SyncStateAsync(xHwnd).ConfigureAwait(false);
-                if (st is not null && st.Zoom > 0.05)
+                _activeXournalHwnd = xHwnd;
+                if (_hardwareTasksInstalled)
                 {
-                    _lockedZoom = st.Zoom;
-                    _lockedPage = Math.Max(1, st.Page);
+                    _settings.TouchLockWasActive = true;
+                    _settings.Save();
+                    if (await RunScheduledTaskAsync(DisableTaskName).ConfigureAwait(false))
+                    {
+                        _hardwareTouchCurrentlyDisabled = true;
+                    }
+                }
+
+                // If driver-level finger mute isn't active, enable Zero-Admin PT_TOUCH Shield immediately (zero snap-back!)
+                if (!_hardwareTouchCurrentlyDisabled)
+                {
+                    _touchShield.ActivateForWindow(xHwnd);
                 }
             }
+        }
+        else
+        {
+            _activeXournalHwnd = IntPtr.Zero;
+            _touchShield.Deactivate();
+            if (_hardwareTasksInstalled || _hardwareTouchCurrentlyDisabled)
+            {
+                await EnsureHardwareTouchEnabledAsync(reason).ConfigureAwait(false);
+            }
+        }
 
-            if (_hardwareTasksInstalled)
+        AppLogger.Info($"Pen Lock set to {locked} (reason={reason}, hwTouchMuted={_hardwareTouchCurrentlyDisabled}, ptTouchShield={locked && !_hardwareTouchCurrentlyDisabled})");
+        LockStateChanged?.Invoke(_isLocked);
+    }
+
+    public async Task OnForegroundChangedAsync(IntPtr fgHwnd)
+    {
+        if (!_isLocked) return;
+
+        bool isXournalActive = Win32.IsXournalWindow(fgHwnd);
+        if (!isXournalActive)
+        {
+            _touchShield.Deactivate();
+            if (_hardwareTouchCurrentlyDisabled)
+            {
+                await EnsureHardwareTouchEnabledAsync("left_xournal").ConfigureAwait(false);
+            }
+        }
+        else
+        {
+            _activeXournalHwnd = fgHwnd;
+            if (_hardwareTasksInstalled && !_hardwareTouchCurrentlyDisabled)
             {
                 _settings.TouchLockWasActive = true;
                 _settings.Save();
@@ -107,90 +155,10 @@ public sealed class ScrollZoomLockService : IDisposable
                     _hardwareTouchCurrentlyDisabled = true;
                 }
             }
-        }
-        else
-        {
-            CancelPendingRestore();
-            _lockedZoom = 0;
-            _lockedPage = 0;
-            if (_hardwareTasksInstalled || _hardwareTouchCurrentlyDisabled)
+
+            if (!_hardwareTouchCurrentlyDisabled)
             {
-                await EnsureHardwareTouchEnabledAsync(reason).ConfigureAwait(false);
-            }
-        }
-
-        AppLogger.Info($"Scroll/Zoom Lock set to {locked} (reason={reason}, hwTouchMuted={_hardwareTouchCurrentlyDisabled}, anchorZoom={_lockedZoom:F3}, anchorPage={_lockedPage})");
-        LockStateChanged?.Invoke(_isLocked);
-    }
-
-    /// <summary>
-    /// Called when an intentional Zoom or Page action is run from the ring while locked, so the anchor updates cleanly.
-    /// </summary>
-    public void RefreshAnchorFromState(XournalState state)
-    {
-        if (!_isLocked || !state.BridgeResponded) return;
-        if (state.Zoom > 0.05) _lockedZoom = state.Zoom;
-        if (state.Page >= 1) _lockedPage = state.Page;
-    }
-
-    /// <summary>
-    /// Called by HID touchscreen event monitor (Zero-Admin Layer 2) when a finger/palm touch ends in Xournal++
-    /// strictly while Pen Lock is ON and hardware touch mute isn't active.
-    /// Cancels immediately if Lock is turned OFF so zooming NEVER bounces back when unlocked!
-    /// </summary>
-    public async Task OnFingerTouchEndedInXournalAsync(IntPtr xournalHwnd)
-    {
-        if (!_isLocked || _hardwareTouchCurrentlyDisabled || _lockedZoom <= 0.05)
-            return;
-
-        long now = Environment.TickCount64;
-        if (now - _lastRestoreMs < 350) return;
-        _lastRestoreMs = now;
-
-        CancelPendingRestore();
-        var cts = new CancellationTokenSource();
-        _restoreCts = cts;
-
-        try
-        {
-            // Wait briefly for GTK3 touch inertial scroll/zoom gesture completion; cancel immediately if unlocked!
-            await Task.Delay(140, cts.Token).ConfigureAwait(false);
-            if (cts.IsCancellationRequested || !_isLocked || _hardwareTouchCurrentlyDisabled || _lockedZoom <= 0.05)
-                return;
-            if (!Win32.IsXournalWindow(Win32.GetForegroundWindow()))
-                return;
-
-            await _bridge.RestoreLockedViewportAsync(xournalHwnd, _lockedZoom, _lockedPage).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) { }
-    }
-
-    private void CancelPendingRestore()
-    {
-        try
-        {
-            _restoreCts?.Cancel();
-            _restoreCts?.Dispose();
-            _restoreCts = null;
-        }
-        catch { }
-    }
-
-    public async Task OnForegroundChangedAsync(bool isXournalActive)
-    {
-        if (!_isLocked) return;
-
-        if (!isXournalActive && _hardwareTouchCurrentlyDisabled)
-        {
-            await EnsureHardwareTouchEnabledAsync("left_xournal").ConfigureAwait(false);
-        }
-        else if (isXournalActive && _hardwareTasksInstalled && !_hardwareTouchCurrentlyDisabled)
-        {
-            _settings.TouchLockWasActive = true;
-            _settings.Save();
-            if (await RunScheduledTaskAsync(DisableTaskName).ConfigureAwait(false))
-            {
-                _hardwareTouchCurrentlyDisabled = true;
+                _touchShield.ActivateForWindow(fgHwnd);
             }
         }
     }
@@ -198,9 +166,10 @@ public sealed class ScrollZoomLockService : IDisposable
     public void EmergencyUnlockSync(string reason)
     {
         _isLocked = false;
-        _lockedZoom = 0;
-        _lockedPage = 0;
+        _activeXournalHwnd = IntPtr.Zero;
         _inputHook.IsScrollZoomLocked = false;
+        _touchShield.DeactivateSync();
+
         if (_hardwareTouchCurrentlyDisabled || _settings.TouchLockWasActive)
         {
             try
@@ -212,7 +181,7 @@ public sealed class ScrollZoomLockService : IDisposable
             _settings.TouchLockWasActive = false;
             _settings.Save();
         }
-        AppLogger.Info($"Scroll/Zoom emergency unlock ({reason})");
+        AppLogger.Info($"Pen Lock emergency unlock ({reason})");
         LockStateChanged?.Invoke(false);
     }
 
@@ -225,7 +194,7 @@ public sealed class ScrollZoomLockService : IDisposable
     {
         var touchId = _detectedTouchInstanceId ?? await DetectTouchScreenInstanceIdAsync().ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(touchId))
-            return (false, "No separate HID touchscreen device was detected.");
+            return (false, "No separate HID touchscreen device was detected. Zero-Admin PT_TOUCH Shield remains active.");
 
         if (!InputSanitizer.IsSafeDeviceInstanceId(touchId))
             return (false, "Safety guard aborted setup because device ID failed validation or matched stylus collection.");
@@ -262,9 +231,16 @@ public sealed class ScrollZoomLockService : IDisposable
             await proc.WaitForExitAsync().ConfigureAwait(false);
 
             _hardwareTasksInstalled = await CheckHardwareTasksInstalledAsync().ConfigureAwait(false);
+            if (_hardwareTasksInstalled && _isLocked && _activeXournalHwnd != IntPtr.Zero && Win32.IsXournalWindow(Win32.GetForegroundWindow()))
+            {
+                _touchShield.Deactivate();
+                if (await RunScheduledTaskAsync(DisableTaskName).ConfigureAwait(false))
+                    _hardwareTouchCurrentlyDisabled = true;
+            }
+
             return _hardwareTasksInstalled
-                ? (true, $"Full hardware finger-touch mute enabled for {touchId} (stylus stays 100% active, zero UAC prompts from now on).")
-                : (false, "Scheduled tasks were not created (UAC declined or denied). Zero-admin Wheel + Zoom/Page Anchor Lock remains active.");
+                ? (true, "Hardware finger-touch mute enabled (stylus & Xournal++ rulers stay 100% active, zero UAC prompts from now on).")
+                : (false, "Hardware setup was declined. Zero-Admin PT_TOUCH Shield remains active with zero snap-back.");
         }
         catch (Exception ex)
         {
@@ -364,5 +340,9 @@ public sealed class ScrollZoomLockService : IDisposable
         proc?.WaitForExit(3000);
     }
 
-    public void Dispose() => EmergencyUnlockSync("app_exit");
+    public void Dispose()
+    {
+        EmergencyUnlockSync("app_exit");
+        _touchShield.Dispose();
+    }
 }

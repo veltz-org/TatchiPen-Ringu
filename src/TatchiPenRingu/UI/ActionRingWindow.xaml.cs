@@ -15,14 +15,13 @@ using TatchiPenRingu.Services;
 namespace TatchiPenRingu.UI;
 
 /// <summary>
-/// TatchiPen Ringu strictly stylus/pen-only radial wheel with cohesive concentric segmented sub-menus
-/// and Level-2 nested sub-menus.
-/// - Strictly PT_PEN (stylus) only: regular mouse input and finger touches are completely ignored.
-/// - Classic Segmented default wheel + 4 distinct styles (Icon Style, Precision Tiles, Daylight High Contrast, Minimal Open),
-///   all automatically tinted by the unified Color Wheel accent color.
-/// - Single center-circle hover readout (never duplicated on top of the wheel).
-/// - Smooth 60fps+ spring open/close, concentric fan-out, hover scale-up + subtle stylus magnetic pull
-///   with ZERO neon glow and ZERO pointer trail, and immutable anchor hit-testing.
+/// TatchiPen Ringu v2.0 strictly stylus/pen-only radial tool wheel:
+/// - 6 genuinely distinct structural styles (Minimal Open [Default], Soft Pills, Segmented Arc,
+///   Orbit Nodes, Precision Dials, Icon Signature) adapting seamlessly to Light/Dark Mode &amp; Accent Color Wheel.
+/// - STRICT single-item hover (at most ONE item highlighted at any instant — never two at once!).
+/// - Forgiving sector-aware hit-testing + clean center dead-zone + cohesive concentric Level-1 &amp; Level-2 sub-menus.
+/// - Per-button Stay Open mode for repeatable actions (Undo, Redo, Prev/Next Page, Zoom, Pen Lock).
+/// - Zero-idle render loop (automatically unhooks CompositionTarget.Rendering once springs settle for max battery life).
 /// </summary>
 public partial class ActionRingWindow : Window
 {
@@ -38,7 +37,9 @@ public partial class ActionRingWindow : Window
     private readonly Stopwatch _frameClock = new();
 
     private WheelPalette _palette;
+    private WheelVisualStyle _activeStyle = WheelVisualStyle.MinimalOpen;
     private Border? _centerHub;
+    private Path? _centerOctagonBody;
     private Path? _centerCloseGlyph;
     private StackPanel? _centerReadoutPanel;
     private TextBlock? _centerReadoutTitle;
@@ -51,7 +52,7 @@ public partial class ActionRingWindow : Window
     private Spring1D _centerPullYSpring = new(0);
 
     private ScaleTransform _ringRootScale = new(1, 1);
-    private Spring1D _ringOpenSpring = new(0.68);
+    private Spring1D _ringOpenSpring = new(0.72);
     private Spring1D _ringOpacitySpring = new(0.0);
 
     private int _workLeftPx;
@@ -89,6 +90,8 @@ public partial class ActionRingWindow : Window
     public Visual RingVisualRoot => RingCanvas;
     public double RingCenterX => _centerX;
     public double RingCenterY => _centerY;
+    public bool IsRingOpen => _isOpen;
+    public bool IsRenderLoopActive => _isRenderingHooked;
     public bool IsTooltipPillVisible => TooltipPill.Visibility == Visibility.Visible;
     public string CenterReadoutTitleText => _centerReadoutTitle?.Text ?? "";
     public string CenterReadoutSubText => _centerReadoutSub?.Text ?? "";
@@ -96,27 +99,26 @@ public partial class ActionRingWindow : Window
     public event Action<string>? RingDismissed;
 
     private bool UsesSegmentedWedges =>
-        _settings.WheelStyle is WheelVisualStyle.ClassicSegmented or WheelVisualStyle.IconStyle or WheelVisualStyle.DaylightHighContrast;
+        _activeStyle is WheelVisualStyle.SegmentedArc or WheelVisualStyle.IconSignature;
 
     private sealed class MainSlotNode
     {
         public required int Index;
         public required RingMainItem Item;
         public required UIElement RootVisual;
-        public Path? WedgeBody;
-        public Path? WedgeOuterTick;
+        public Path? ShapeBody;
+        public Path? OuterTick;
         public Border? TileBorder;
         public required Path IconPath;
-        public TextBlock? CompactLabel;
         public required ScaleTransform ScaleTf;
         public required TranslateTransform PullTf;
         public required double AnchorX;
         public required double AnchorY;
         public required double CenterDeg;
-        public required Color AccentColor;
-        public required bool IsActiveVisual;
+        public required bool IsActiveTool;
         public required bool IsGeminiIcon;
         public required bool IsAltIconSegment;
+        public bool IsHighlighted;
         public Spring1D ScaleSpring = new(1.0);
         public Spring1D PullXSpring = new(0.0);
         public Spring1D PullYSpring = new(0.0);
@@ -128,20 +130,23 @@ public partial class ActionRingWindow : Window
         public required int Depth;
         public required RingSubItem Item;
         public required UIElement RootVisual;
-        public Path? WedgeBody;
-        public Path? WedgeOuterTick;
+        public Path? ShapeBody;
+        public Path? OuterTick;
         public Border? TileBorder;
+        public Path? IconPath;
+        public TextBlock? BadgeLabel;
+        public Ellipse? SizeDot;
         public required ScaleTransform ScaleTf;
         public required TranslateTransform OffsetTf;
         public required RingGeometry.SubArcSlot Slot;
         public required double OriginX;
         public required double OriginY;
-        public required Color AccentColor;
-        public required bool IsActiveVisual;
+        public required bool IsActiveTool;
         public required double DelaySeconds;
         public double AgeSeconds;
+        public bool IsHighlighted;
         public Spring1D FanSpring = new(0.0);
-        public Spring1D ScaleSpring = new(0.72);
+        public Spring1D ScaleSpring = new(0.76);
         public Spring1D PullXSpring = new(0.0);
         public Spring1D PullYSpring = new(0.0);
     }
@@ -151,6 +156,7 @@ public partial class ActionRingWindow : Window
         InitializeComponent();
         _settings = settings;
         _items = initialItems;
+        _activeStyle = AppSettings.NormalizeWheelStyle(_settings.WheelStyle);
         _palette = _settings.ResolveWheelPalette();
 
         _subRingHoverTimer = new DispatcherTimer(DispatcherPriority.Normal, Dispatcher);
@@ -160,6 +166,7 @@ public partial class ActionRingWindow : Window
             if (_isOpen && !_isClosingAnimation && _pendingSubParentIndex >= 0 && _pendingSubParentIndex < _mainNodes.Count)
             {
                 OpenSubRing(_pendingSubParentIndex);
+                StartRenderLoop();
             }
         };
 
@@ -170,6 +177,7 @@ public partial class ActionRingWindow : Window
             if (_isOpen && !_isClosingAnimation && _pendingNestedParentSubIndex >= 0 && _pendingNestedParentSubIndex < _subNodes.Count)
             {
                 OpenNestedSubRing(_pendingNestedParentSubIndex);
+                StartRenderLoop();
             }
         };
 
@@ -177,6 +185,51 @@ public partial class ActionRingWindow : Window
     }
 
     public void UpdateItems(List<RingMainItem> items) => _items = items;
+
+    /// <summary>
+    /// Live state update while the wheel stays open (e.g., after tapping Pen Lock or Undo/Zoom with KeepWheelOpen).
+    /// </summary>
+    public void UpdateLiveState(XournalState state, bool scrollZoomLocked)
+    {
+        _xournalState = state;
+        bool lockChanged = _scrollZoomLocked != scrollZoomLocked;
+        _scrollZoomLocked = scrollZoomLocked;
+
+        if (!_isOpen || _isClosingAnimation) return;
+
+        if (lockChanged)
+        {
+            foreach (var n in _mainNodes)
+            {
+                if (n.Item.IsScrollLockSlot)
+                {
+                    n.IconPath.Data = Geometry.Parse(IconLibrary.GetPath(_scrollZoomLocked ? "lock_closed" : "lock_open"));
+                    n.IsActiveTool = _scrollZoomLocked;
+                }
+            }
+            RefreshAllHighlightStates();
+
+            if (_currentHit.Kind == RingHitTester.HitKind.MainBubble &&
+                _currentHit.Index >= 0 && _currentHit.Index < _mainNodes.Count &&
+                _mainNodes[_currentHit.Index].Item.IsScrollLockSlot)
+            {
+                ShowSingleHoverLabel(_scrollZoomLocked ? "Pen Locked" : "Pen Unlocked", "Tap again to toggle", _scrollZoomLocked ? "#F59E0B" : _palette.ActiveHighlightHex);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Diagnostic verification helper: counts how many items across Main, Level-1, and Level-2
+    /// are currently rendered in the active hover-highlighted state (must ALWAYS be &lt;= 1!).
+    /// </summary>
+    public int CountHighlightedItems()
+    {
+        int c = 0;
+        foreach (var n in _mainNodes) if (n.IsHighlighted) c++;
+        foreach (var s in _subNodes) if (s.IsHighlighted) c++;
+        foreach (var ns in _nestedSubNodes) if (ns.IsHighlighted) c++;
+        return c;
+    }
 
     private void OnSourceInitialized(object? sender, EventArgs e)
     {
@@ -191,8 +244,7 @@ public partial class ActionRingWindow : Window
 
     /// <summary>
     /// Native Win32 pointer gate: strictly accepts ONLY Windows Ink PT_PEN (stylus).
-    /// All mouse messages (clicks, hover, wheel) and finger touch messages (PT_TOUCH, WM_TOUCH,
-    /// touch-promoted mouse messages) are swallowed and completely ignored.
+    /// All mouse messages and finger touch messages are completely ignored.
     /// </summary>
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
@@ -202,7 +254,6 @@ public partial class ActionRingWindow : Window
             return new IntPtr(Win32.MA_NOACTIVATE);
         }
 
-        // 1. Native Windows Pointer messages: strictly allow PT_PEN (3) ONLY; reject PT_TOUCH (2) & PT_MOUSE (4)
         if (msg is Win32.WM_POINTERENTER or Win32.WM_POINTERUPDATE or Win32.WM_POINTERDOWN
             or Win32.WM_POINTERUP or Win32.WM_POINTERLEAVE or Win32.WM_POINTERCAPTURECHANGED)
         {
@@ -249,7 +300,6 @@ public partial class ActionRingWindow : Window
             return IntPtr.Zero;
         }
 
-        // 2. Reject raw touch/gesture, wheel, right-click, and middle-click unconditionally
         if (msg is Win32.WM_TOUCH or Win32.WM_GESTURE or Win32.WM_MOUSEWHEEL or Win32.WM_MOUSEHWHEEL
             or Win32.WM_RBUTTONDOWN or Win32.WM_RBUTTONUP or Win32.WM_MBUTTONDOWN or Win32.WM_MBUTTONUP)
         {
@@ -257,7 +307,6 @@ public partial class ActionRingWindow : Window
             return IntPtr.Zero;
         }
 
-        // 3. Promoted legacy mouse messages: reject real mouse & finger touch; allow pen-signature fallback only
         if (msg is Win32.WM_MOUSEMOVE or Win32.WM_LBUTTONDOWN or Win32.WM_LBUTTONUP)
         {
             IntPtr extra = Win32.GetMessageExtraInfo();
@@ -304,6 +353,7 @@ public partial class ActionRingWindow : Window
     {
         _xournalState = state;
         _scrollZoomLocked = scrollZoomLocked;
+        _activeStyle = AppSettings.NormalizeWheelStyle(_settings.WheelStyle);
         _palette = _settings.ResolveWheelPalette();
         _isOpen = true;
         _isClosingAnimation = false;
@@ -315,7 +365,7 @@ public partial class ActionRingWindow : Window
         _currentHit = new(RingHitTester.HitKind.None, -1);
         _penTipDownOnOverlay = false;
 
-        int hoverMs = Math.Clamp(_settings.SubRingHoverDelayMs, 40, 260);
+        int hoverMs = Math.Clamp(_settings.SubRingHoverDelayMs, 40, 220);
         _subRingHoverTimer.Stop();
         _subRingHoverTimer.Interval = TimeSpan.FromMilliseconds(hoverMs);
         _nestedSubHoverTimer.Stop();
@@ -361,14 +411,14 @@ public partial class ActionRingWindow : Window
         }
         else
         {
-            _ringOpenSpring = new Spring1D(0.72) { Velocity = 3.0 };
+            _ringOpenSpring = new Spring1D(0.74) { Velocity = 2.8 };
             _ringOpacitySpring = new Spring1D(0.0);
             ApplyRingRootTransform();
         }
 
         if (!IsVisible) Show();
         Topmost = true;
-        StartRenderLoop();
+        if (!_settings.ReducedMotion) StartRenderLoop();
     }
 
     public void HideRing(string reason, bool immediate = false)
@@ -413,12 +463,13 @@ public partial class ActionRingWindow : Window
         _exitingSubNodes.Clear();
         _nestedSubNodes.Clear();
         _exitingNestedSubNodes.Clear();
+        Topmost = false;
         Hide();
         RingDismissed?.Invoke(reason);
     }
 
     /// <summary>
-    /// Deterministic preview helper for automated visual inspection (renders settled Level-1 and optional Level-2 concentric sub-arcs).
+    /// Deterministic preview helper for automated visual &amp; single-hover verification.
     /// </summary>
     public void ForceOpenSubRingForPreview(int parentIndex, int nestedSubIndex = -1)
     {
@@ -448,6 +499,11 @@ public partial class ActionRingWindow : Window
             _currentHit = new(RingHitTester.HitKind.NestedSubBubble, 0);
             OnHitChanged(new(RingHitTester.HitKind.None, -1), _currentHit);
         }
+        else if (_subNodes.Count > 0)
+        {
+            _currentHit = new(RingHitTester.HitKind.SubBubble, 0);
+            OnHitChanged(new(RingHitTester.HitKind.None, -1), _currentHit);
+        }
         else
         {
             _currentHit = new(RingHitTester.HitKind.MainBubble, parentIndex);
@@ -457,18 +513,19 @@ public partial class ActionRingWindow : Window
         _ringOpenSpring.Snap(1.0);
         _ringOpacitySpring.Snap(_settings.RingOpacity);
         ApplyRingRootTransform();
+        StopRenderLoop();
     }
 
     private void ApplyTooltipTheme()
     {
-        var baseCol = ParseHex(_palette.BaseHex, Color.FromRgb(22, 27, 35));
-        var segCol = ParseHex(_palette.SegmentAccentHex, Color.FromRgb(200, 211, 224));
+        var baseCol = ParseHex(_palette.BaseHex, Color.FromRgb(19, 25, 36));
+        var borderCol = ParseHex(_palette.BorderHex, Color.FromRgb(82, 101, 130));
         var txtCol = ParseHex(_palette.TextPrimaryHex, Colors.White);
-        var subCol = ParseHex(_palette.TextSecondaryHex, Color.FromRgb(182, 196, 216));
+        var subCol = ParseHex(_palette.TextSecondaryHex, Color.FromRgb(184, 199, 220));
 
         TooltipBgBrush.Color = Color.FromArgb(248, baseCol.R, baseCol.G, baseCol.B);
-        TooltipPill.BorderBrush = new SolidColorBrush(Color.FromArgb(_settings.HighContrastBorders ? (byte)230 : (byte)135, segCol.R, segCol.G, segCol.B));
-        TooltipPill.BorderThickness = new Thickness(_settings.HighContrastBorders ? 2.0 : 1.3);
+        TooltipPill.BorderBrush = new SolidColorBrush(Color.FromArgb(180, borderCol.R, borderCol.G, borderCol.B));
+        TooltipPill.BorderThickness = new Thickness(1.3);
         TooltipPrimary.Foreground = new SolidColorBrush(txtCol);
         TooltipSecondary.Foreground = new SolidColorBrush(subCol);
     }
@@ -496,57 +553,24 @@ public partial class ActionRingWindow : Window
 
         double ringRadius = RingGeometry.MainRingRadius * scale;
         double bubbleSize = RingGeometry.MainBubbleSize * scale;
-        double hubSize = (_settings.ShowCenterReadout ? 96.0 : 54.0) * scale;
+        double hubSize = (_settings.ShowCenterReadout ? 94.0 : 52.0) * scale;
 
-        var baseCol = ParseHex(_palette.BaseHex, Color.FromRgb(22, 27, 35));
-        var surfCol = ParseHex(_palette.SurfaceHex, Color.FromRgb(32, 39, 52));
+        var baseCol = ParseHex(_palette.BaseHex, Color.FromRgb(19, 25, 36));
+        var surfCol = ParseHex(_palette.SurfaceHex, Color.FromRgb(28, 36, 52));
         var altCol = ParseHex(_palette.AltSegmentHex, surfCol);
-        var segCol = ParseHex(_palette.SegmentAccentHex, Color.FromRgb(200, 211, 224));
+        var borderCol = ParseHex(_palette.BorderHex, Color.FromRgb(82, 101, 130));
+        var segCol = ParseHex(_palette.SegmentAccentHex, Color.FromRgb(203, 213, 225));
         var activeCol = ParseHex(_palette.ActiveHighlightHex, Color.FromRgb(37, 116, 245));
-        var bevelCol = ParseHex(_palette.BevelHex, Color.FromRgb(85, 98, 118));
 
-        double segOuterR = ringRadius + bubbleSize * 0.64;
-        double segInnerR = ringRadius - bubbleSize * 0.56;
-        double housingOuterR = segOuterR + 6.5 * scale;
-        double housingInnerR = segInnerR - 4.0 * scale;
+        double segOuterR = ringRadius + bubbleSize * 0.62;
+        double segInnerR = ringRadius - bubbleSize * 0.54;
 
-        if (_settings.WheelStyle != WheelVisualStyle.MinimalOpen)
-        {
-            var housingGeo = new CombinedGeometry(
-                GeometryCombineMode.Exclude,
-                new EllipseGeometry(new Point(_centerX, _centerY), housingOuterR, housingOuterR),
-                new EllipseGeometry(new Point(_centerX, _centerY), housingInnerR, housingInnerR));
-
-            var housingBrush = new LinearGradientBrush(
-                ShiftColor(baseCol, _palette.IsLight ? 6 : 8),
-                ShiftColor(baseCol, _palette.IsLight ? -5 : -6),
-                new Point(0, 0), new Point(1, 1));
-
-            var housingPath = new Path
-            {
-                Data = housingGeo,
-                Fill = housingBrush,
-                Stroke = new SolidColorBrush(Color.FromArgb(_settings.HighContrastBorders ? (byte)235 : (byte)155, bevelCol.R, bevelCol.G, bevelCol.B)),
-                StrokeThickness = _settings.HighContrastBorders ? 2.2 : 1.4,
-                Effect = new DropShadowEffect { BlurRadius = 18, ShadowDepth = 4, Opacity = 0.34, Color = Colors.Black }
-            };
-            MainRingLayer.Children.Add(housingPath);
-
-            var innerDialRing = new Ellipse
-            {
-                Width = housingInnerR * 2.0,
-                Height = housingInnerR * 2.0,
-                Stroke = new SolidColorBrush(Color.FromArgb(95, segCol.R, segCol.G, segCol.B)),
-                StrokeThickness = 1.2
-            };
-            Canvas.SetLeft(innerDialRing, _centerX - housingInnerR);
-            Canvas.SetTop(innerDialRing, _centerY - housingInnerR);
-            MainRingLayer.Children.Add(innerDialRing);
-        }
+        // Distinct architectural backdrop per WheelVisualStyle (NOT just recolors!)
+        BuildStyleBackdrop(ringRadius, segInnerR, segOuterR, scale, baseCol, borderCol, segCol, activeCol);
 
         int count = Math.Max(1, _items.Count);
         double sliceDeg = 360.0 / count;
-        double gapDeg = count >= 10 ? 2.4 : 3.2;
+        double gapDeg = _activeStyle == WheelVisualStyle.SegmentedArc ? 3.8 : 2.6;
 
         for (int i = 0; i < _items.Count; i++)
         {
@@ -555,33 +579,139 @@ public partial class ActionRingWindow : Window
             var pos = RingGeometry.GetMainSlotCenter(_centerX, _centerY, i, _items.Count, ringRadius);
             bool isAlt = _palette.AlternatingIconSegments && (i % 2 == 1);
 
-            MainSlotNode node = UsesSegmentedWedges
-                ? CreateSegmentedArcNode(i, item, pos.X, pos.Y, segInnerR, segOuterR, centerDeg, sliceDeg - gapDeg, scale, isAlt ? altCol : surfCol, segCol, activeCol, isAlt)
-                : CreateTileSlotNode(i, item, pos.X, pos.Y, centerDeg, bubbleSize, scale, surfCol, segCol, activeCol);
+            MainSlotNode node = _activeStyle switch
+            {
+                WheelVisualStyle.SegmentedArc or WheelVisualStyle.IconSignature =>
+                    CreateSegmentedArcNode(i, item, pos.X, pos.Y, segInnerR, segOuterR, centerDeg, sliceDeg - gapDeg, scale, isAlt ? altCol : surfCol, borderCol, segCol, activeCol, isAlt),
+
+                WheelVisualStyle.PrecisionDials =>
+                    CreateOctagonDialNode(i, item, pos.X, pos.Y, centerDeg, bubbleSize * 1.04, scale, surfCol, borderCol, activeCol),
+
+                _ => // MinimalOpen (Default), SoftPills, OrbitNodes
+                    CreateFloatingNode(i, item, pos.X, pos.Y, centerDeg, bubbleSize, scale, surfCol, borderCol, activeCol)
+            };
 
             _mainNodes.Add(node);
             MainRingLayer.Children.Add(node.RootVisual);
         }
 
-        BuildCenterHub(hubSize, scale, baseCol, segCol, activeCol);
+        BuildCenterHub(hubSize, scale, baseCol, borderCol, activeCol);
+        RefreshAllHighlightStates();
     }
 
-    private void BuildCenterHub(double hubSize, double scale, Color baseCol, Color segCol, Color activeCol)
+    private void BuildStyleBackdrop(
+        double ringRadius, double segInnerR, double segOuterR, double scale,
+        Color baseCol, Color borderCol, Color segCol, Color activeCol)
+    {
+        if (_activeStyle == WheelVisualStyle.IconSignature)
+        {
+            double housingOuterR = segOuterR + 6.5 * scale;
+            double housingInnerR = segInnerR - 4.0 * scale;
+            var housingGeo = new CombinedGeometry(
+                GeometryCombineMode.Exclude,
+                new EllipseGeometry(new Point(_centerX, _centerY), housingOuterR, housingOuterR),
+                new EllipseGeometry(new Point(_centerX, _centerY), housingInnerR, housingInnerR));
+
+            MainRingLayer.Children.Add(new Path
+            {
+                Data = housingGeo,
+                Fill = new SolidColorBrush(Color.FromArgb(245, baseCol.R, baseCol.G, baseCol.B)),
+                Stroke = new SolidColorBrush(Color.FromArgb(165, borderCol.R, borderCol.G, borderCol.B)),
+                StrokeThickness = 1.4,
+                Effect = CreateSoftShadow(18, 4, _palette.IsLight ? 0.16 : 0.36)
+            });
+        }
+        else if (_activeStyle == WheelVisualStyle.OrbitNodes)
+        {
+            // Minimal architectural compass wireframe track + subtle accent ticks
+            var orbitTrack = new Ellipse
+            {
+                Width = ringRadius * 2.0,
+                Height = ringRadius * 2.0,
+                Stroke = new SolidColorBrush(Color.FromArgb(_palette.IsLight ? (byte)155 : (byte)130, borderCol.R, borderCol.G, borderCol.B)),
+                StrokeThickness = 1.5
+            };
+            Canvas.SetLeft(orbitTrack, _centerX - ringRadius);
+            Canvas.SetTop(orbitTrack, _centerY - ringRadius);
+            MainRingLayer.Children.Add(orbitTrack);
+
+            double innerWireR = ringRadius - 36.0 * scale;
+            var innerWire = new Ellipse
+            {
+                Width = innerWireR * 2.0,
+                Height = innerWireR * 2.0,
+                Stroke = new SolidColorBrush(Color.FromArgb(90, activeCol.R, activeCol.G, activeCol.B)),
+                StrokeThickness = 1.0,
+                StrokeDashArray = [4, 4]
+            };
+            Canvas.SetLeft(innerWire, _centerX - innerWireR);
+            Canvas.SetTop(innerWire, _centerY - innerWireR);
+            MainRingLayer.Children.Add(innerWire);
+        }
+        else if (_activeStyle == WheelVisualStyle.SoftPills)
+        {
+            // Airy frosted halo band softly linking pill pads
+            double bandOut = ringRadius + 15.0 * scale;
+            double bandIn = ringRadius - 15.0 * scale;
+            var haloGeo = new CombinedGeometry(
+                GeometryCombineMode.Exclude,
+                new EllipseGeometry(new Point(_centerX, _centerY), bandOut, bandOut),
+                new EllipseGeometry(new Point(_centerX, _centerY), bandIn, bandIn));
+            MainRingLayer.Children.Add(new Path
+            {
+                Data = haloGeo,
+                Fill = new SolidColorBrush(Color.FromArgb(_palette.IsLight ? (byte)115 : (byte)95, baseCol.R, baseCol.G, baseCol.B)),
+                Stroke = new SolidColorBrush(Color.FromArgb(80, borderCol.R, borderCol.G, borderCol.B)),
+                StrokeThickness = 1.0
+            });
+        }
+        else if (_activeStyle == WheelVisualStyle.SegmentedArc)
+        {
+            // Sleek thin inner accent hairline only (petals float cleanly with zero bulky outer housing!)
+            double innerLineR = segInnerR - 3.5 * scale;
+            var innerRing = new Ellipse
+            {
+                Width = innerLineR * 2.0,
+                Height = innerLineR * 2.0,
+                Stroke = new SolidColorBrush(Color.FromArgb(115, segCol.R, segCol.G, segCol.B)),
+                StrokeThickness = 1.1
+            };
+            Canvas.SetLeft(innerRing, _centerX - innerLineR);
+            Canvas.SetTop(innerRing, _centerY - innerLineR);
+            MainRingLayer.Children.Add(innerRing);
+        }
+        // MinimalOpen & PrecisionDials intentionally stay ultra-open and frameless for max canvas visibility!
+    }
+
+    private void BuildCenterHub(double hubSize, double scale, Color baseCol, Color borderCol, Color activeCol)
     {
         _centerHubScale = new ScaleTransform(1, 1);
         _centerHubPull = new TranslateTransform(0, 0);
         _centerScaleSpring = new Spring1D(1.0);
         _centerPullXSpring = new Spring1D(0.0);
         _centerPullYSpring = new Spring1D(0.0);
+        _centerOctagonBody = null;
 
         var hubTfGroup = new TransformGroup();
         hubTfGroup.Children.Add(_centerHubScale);
         hubTfGroup.Children.Add(_centerHubPull);
 
         var txtCol = ParseHex(_palette.TextPrimaryHex, Colors.White);
-        var subCol = ParseHex(_palette.TextSecondaryHex, Color.FromRgb(184, 198, 218));
+        var subCol = ParseHex(_palette.TextSecondaryHex, Color.FromRgb(184, 199, 220));
 
         var hubGrid = new Grid();
+
+        if (_activeStyle == WheelVisualStyle.PrecisionDials)
+        {
+            _centerOctagonBody = new Path
+            {
+                Data = CreateOctagonGeometry(hubSize / 2.0, hubSize / 2.0, hubSize * 0.5),
+                Fill = new SolidColorBrush(Color.FromArgb(246, baseCol.R, baseCol.G, baseCol.B)),
+                Stroke = new SolidColorBrush(Color.FromArgb(185, borderCol.R, borderCol.G, borderCol.B)),
+                StrokeThickness = 1.6
+            };
+            hubGrid.Children.Add(_centerOctagonBody);
+        }
 
         _centerCloseGlyph = new Path
         {
@@ -590,8 +720,8 @@ public partial class ActionRingWindow : Window
             StrokeThickness = 2.4,
             StrokeStartLineCap = PenLineCap.Round,
             StrokeEndLineCap = PenLineCap.Round,
-            Width = 18 * scale,
-            Height = 18 * scale,
+            Width = 17 * scale,
+            Height = 17 * scale,
             Stretch = Stretch.Uniform,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center
@@ -613,20 +743,22 @@ public partial class ActionRingWindow : Window
             {
                 Foreground = new SolidColorBrush(txtCol),
                 FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI"),
-                FontSize = Math.Max(11.5, 12.5 * scale),
+                FontSize = Math.Max(11.0, 12.2 * scale),
                 FontWeight = FontWeights.Bold,
                 TextAlignment = TextAlignment.Center,
                 TextWrapping = TextWrapping.Wrap,
-                MaxHeight = 34 * scale,
+                LineHeight = 13.5 * scale,
+                LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+                MaxHeight = 42 * scale,
                 TextTrimming = TextTrimming.CharacterEllipsis,
-                MaxWidth = hubSize - 16 * scale,
+                MaxWidth = hubSize - 10 * scale,
                 HorizontalAlignment = HorizontalAlignment.Center
             };
             _centerReadoutSub = new TextBlock
             {
                 Foreground = new SolidColorBrush(subCol),
                 FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI"),
-                FontSize = Math.Max(9.5, 10.0 * scale),
+                FontSize = Math.Max(9.2, 9.8 * scale),
                 TextAlignment = TextAlignment.Center,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 MaxWidth = hubSize - 16 * scale,
@@ -646,20 +778,24 @@ public partial class ActionRingWindow : Window
             hubGrid.Children.Add(_centerReadoutPanel);
         }
 
+        double cornerR = _activeStyle == WheelVisualStyle.SoftPills ? 24.0 * scale : hubSize / 2.0;
+        bool isOctagon = _activeStyle == WheelVisualStyle.PrecisionDials;
+
         _centerHub = new Border
         {
             Width = hubSize,
             Height = hubSize,
-            CornerRadius = new CornerRadius(hubSize / 2.0),
-            Background = new LinearGradientBrush(
-                ShiftColor(baseCol, _palette.IsLight ? 4 : 12),
-                ShiftColor(baseCol, _palette.IsLight ? -6 : -4),
-                new Point(0, 0), new Point(1, 1)),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(_settings.HighContrastBorders ? (byte)225 : (byte)135, segCol.R, segCol.G, segCol.B)),
-            BorderThickness = new Thickness(_settings.HighContrastBorders ? 2.2 : 1.5),
+            CornerRadius = new CornerRadius(cornerR),
+            Background = isOctagon
+                ? Brushes.Transparent
+                : new SolidColorBrush(Color.FromArgb(246, baseCol.R, baseCol.G, baseCol.B)),
+            BorderBrush = isOctagon
+                ? Brushes.Transparent
+                : new SolidColorBrush(Color.FromArgb(170, borderCol.R, borderCol.G, borderCol.B)),
+            BorderThickness = new Thickness(isOctagon ? 0 : 1.5),
             RenderTransformOrigin = new Point(0.5, 0.5),
             RenderTransform = hubTfGroup,
-            Effect = CreateNeutralShadow(),
+            Effect = CreateSoftShadow(12, 3, _palette.IsLight ? 0.16 : 0.30),
             Child = hubGrid
         };
         AutomationProperties.SetName(_centerHub, "Close Stylus Wheel");
@@ -671,46 +807,37 @@ public partial class ActionRingWindow : Window
     private MainSlotNode CreateSegmentedArcNode(
         int index, RingMainItem item, double anchorX, double anchorY,
         double innerR, double outerR, double centerDeg, double sweepDeg, double scale,
-        Color surfCol, Color segCol, Color activeCol, bool isAltIconSegment)
+        Color surfCol, Color borderCol, Color segCol, Color activeCol, bool isAltIconSegment)
     {
         bool isScrollLocked = item.IsScrollLockSlot && _scrollZoomLocked;
-        bool isActiveTool = !string.IsNullOrEmpty(item.ActiveMatchTool) &&
-                            string.Equals(_xournalState.Tool, item.ActiveMatchTool, StringComparison.OrdinalIgnoreCase);
-        bool activeVis = isActiveTool || isScrollLocked;
-        var slotAccent = isScrollLocked ? Color.FromRgb(245, 158, 11) : activeCol;
+        bool isActiveTool = isScrollLocked || (!string.IsNullOrEmpty(item.ActiveMatchTool) &&
+                            string.Equals(_xournalState.Tool, item.ActiveMatchTool, StringComparison.OrdinalIgnoreCase));
 
         double startDeg = centerDeg - sweepDeg * 0.5;
         double endDeg = centerDeg + sweepDeg * 0.5;
 
         var wedgeBodyGeo = CreateAnnularArcGeometry(_centerX, _centerY, innerR, outerR, startDeg, endDeg);
-        var outerTickGeo = CreateAnnularArcGeometry(_centerX, _centerY, outerR - 4.8 * scale, outerR, startDeg + 0.5, endDeg - 0.5);
-
-        Color restingTick = activeVis
-            ? slotAccent
-            : (isAltIconSegment
-                ? Color.FromArgb(225, activeCol.R, activeCol.G, activeCol.B)
-                : Color.FromArgb(185, segCol.R, segCol.G, segCol.B));
+        var outerTickGeo = CreateAnnularArcGeometry(_centerX, _centerY, outerR - 4.4 * scale, outerR, startDeg + 0.5, endDeg - 0.5);
 
         var wedgeBody = new Path
         {
             Data = wedgeBodyGeo,
-            Fill = new SolidColorBrush(isScrollLocked
-                ? Color.FromArgb(245, 78, 48, 14)
-                : (activeVis ? BlendColor(surfCol, slotAccent, 0.26) : surfCol)),
-            Stroke = new SolidColorBrush(activeVis
-                ? slotAccent
-                : (_settings.HighContrastBorders ? segCol : Color.FromArgb(90, segCol.R, segCol.G, segCol.B))),
-            StrokeThickness = activeVis || _settings.HighContrastBorders ? 1.8 : 1.0
+            Fill = new SolidColorBrush(surfCol),
+            Stroke = new SolidColorBrush(Color.FromArgb(135, borderCol.R, borderCol.G, borderCol.B)),
+            StrokeThickness = 1.15,
+            Effect = _activeStyle == WheelVisualStyle.SegmentedArc ? CreateSoftShadow(10, 2, _palette.IsLight ? 0.12 : 0.28) : null
         };
 
         var outerTick = new Path
         {
             Data = outerTickGeo,
-            Fill = new SolidColorBrush(restingTick)
+            Fill = new SolidColorBrush(isAltIconSegment
+                ? Color.FromArgb(225, activeCol.R, activeCol.G, activeCol.B)
+                : Color.FromArgb(165, segCol.R, segCol.G, segCol.B))
         };
 
         var (iconVisual, isGemini) = BuildMainIconPath(item, isScrollLocked, scale);
-        var iconHolder = BuildMainIconContent(item, iconVisual, slotAccent, scale, out var compactLabel);
+        var iconHolder = BuildMainIconContent(item, iconVisual, activeCol, isActiveTool, scale);
 
         double boxSz = 44 * scale;
         iconHolder.Width = boxSz;
@@ -735,34 +862,39 @@ public partial class ActionRingWindow : Window
             Index = index,
             Item = item,
             RootVisual = container,
-            WedgeBody = wedgeBody,
-            WedgeOuterTick = outerTick,
+            ShapeBody = wedgeBody,
+            OuterTick = outerTick,
             IconPath = iconVisual,
-            CompactLabel = compactLabel,
             ScaleTf = scaleTf,
             PullTf = pullTf,
             AnchorX = anchorX,
             AnchorY = anchorY,
             CenterDeg = centerDeg,
-            AccentColor = slotAccent,
-            IsActiveVisual = activeVis,
+            IsActiveTool = isActiveTool,
             IsGeminiIcon = isGemini,
             IsAltIconSegment = isAltIconSegment
         };
     }
 
-    private MainSlotNode CreateTileSlotNode(
+    private MainSlotNode CreateOctagonDialNode(
         int index, RingMainItem item, double anchorX, double anchorY, double centerDeg,
-        double size, double scale, Color surfCol, Color segCol, Color activeCol)
+        double size, double scale, Color surfCol, Color borderCol, Color activeCol)
     {
         bool isScrollLocked = item.IsScrollLockSlot && _scrollZoomLocked;
-        bool isActiveTool = !string.IsNullOrEmpty(item.ActiveMatchTool) &&
-                            string.Equals(_xournalState.Tool, item.ActiveMatchTool, StringComparison.OrdinalIgnoreCase);
-        bool activeVis = isActiveTool || isScrollLocked;
-        var slotAccent = isScrollLocked ? Color.FromRgb(245, 158, 11) : activeCol;
+        bool isActiveTool = isScrollLocked || (!string.IsNullOrEmpty(item.ActiveMatchTool) &&
+                            string.Equals(_xournalState.Tool, item.ActiveMatchTool, StringComparison.OrdinalIgnoreCase));
 
         var (iconVisual, isGemini) = BuildMainIconPath(item, isScrollLocked, scale);
-        var content = BuildMainIconContent(item, iconVisual, slotAccent, scale, out var compactLabel);
+        var content = BuildMainIconContent(item, iconVisual, activeCol, isActiveTool, scale);
+
+        var octBody = new Path
+        {
+            Data = CreateOctagonGeometry(size / 2.0, size / 2.0, size * 0.5),
+            Fill = new SolidColorBrush(surfCol),
+            Stroke = new SolidColorBrush(Color.FromArgb(165, borderCol.R, borderCol.G, borderCol.B)),
+            StrokeThickness = 1.45,
+            Effect = CreateSoftShadow(10, 2, _palette.IsLight ? 0.14 : 0.28)
+        };
 
         var scaleTf = new ScaleTransform(1.0, 1.0);
         var pullTf = new TranslateTransform(0.0, 0.0);
@@ -770,28 +902,88 @@ public partial class ActionRingWindow : Window
         tfGroup.Children.Add(scaleTf);
         tfGroup.Children.Add(pullTf);
 
-        double radius = _settings.WheelStyle == WheelVisualStyle.PrecisionTiles ? 14.0 * scale : size * 0.5;
-
-        var border = new Border
+        var grid = new Grid
         {
             Width = size,
             Height = size,
-            CornerRadius = new CornerRadius(radius),
-            Background = new SolidColorBrush(isScrollLocked
-                ? Color.FromArgb(245, 78, 48, 14)
-                : (activeVis ? BlendColor(surfCol, slotAccent, 0.25) : surfCol)),
-            BorderBrush = new SolidColorBrush(activeVis
-                ? slotAccent
-                : Color.FromArgb(_settings.HighContrastBorders ? (byte)220 : (byte)115, segCol.R, segCol.G, segCol.B)),
-            BorderThickness = new Thickness(activeVis || _settings.HighContrastBorders ? 2.2 : 1.3),
+            RenderTransformOrigin = new Point(0.5, 0.5),
+            RenderTransform = tfGroup
+        };
+        grid.Children.Add(octBody);
+        grid.Children.Add(content);
+        AutomationProperties.SetName(grid, item.Label);
+
+        Canvas.SetLeft(grid, anchorX - size / 2.0);
+        Canvas.SetTop(grid, anchorY - size / 2.0);
+
+        return new MainSlotNode
+        {
+            Index = index,
+            Item = item,
+            RootVisual = grid,
+            ShapeBody = octBody,
+            IconPath = iconVisual,
+            ScaleTf = scaleTf,
+            PullTf = pullTf,
+            AnchorX = anchorX,
+            AnchorY = anchorY,
+            CenterDeg = centerDeg,
+            IsActiveTool = isActiveTool,
+            IsGeminiIcon = isGemini,
+            IsAltIconSegment = false
+        };
+    }
+
+    private MainSlotNode CreateFloatingNode(
+        int index, RingMainItem item, double anchorX, double anchorY, double centerDeg,
+        double size, double scale, Color surfCol, Color borderCol, Color activeCol)
+    {
+        bool isScrollLocked = item.IsScrollLockSlot && _scrollZoomLocked;
+        bool isActiveTool = isScrollLocked || (!string.IsNullOrEmpty(item.ActiveMatchTool) &&
+                            string.Equals(_xournalState.Tool, item.ActiveMatchTool, StringComparison.OrdinalIgnoreCase));
+
+        var (iconVisual, isGemini) = BuildMainIconPath(item, isScrollLocked, scale);
+        var content = BuildMainIconContent(item, iconVisual, activeCol, isActiveTool, scale);
+
+        if (_activeStyle == WheelVisualStyle.SoftPills)
+        {
+            content.Children.Add(new Border
+            {
+                Width = 16 * scale,
+                Height = 2.6 * scale,
+                CornerRadius = new CornerRadius(1.3),
+                Background = new SolidColorBrush(Color.FromArgb(165, activeCol.R, activeCol.G, activeCol.B)),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(0, 3 * scale, 0, 0)
+            });
+        }
+
+        var scaleTf = new ScaleTransform(1.0, 1.0);
+        var pullTf = new TranslateTransform(0.0, 0.0);
+        var tfGroup = new TransformGroup();
+        tfGroup.Children.Add(scaleTf);
+        tfGroup.Children.Add(pullTf);
+
+        double nodeSize = _activeStyle == WheelVisualStyle.OrbitNodes ? size * 0.94 : size * 1.02;
+        double cornerR = _activeStyle == WheelVisualStyle.SoftPills ? 15.0 * scale : nodeSize * 0.5;
+
+        var border = new Border
+        {
+            Width = nodeSize,
+            Height = nodeSize,
+            CornerRadius = new CornerRadius(cornerR),
+            Background = new SolidColorBrush(surfCol),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(160, borderCol.R, borderCol.G, borderCol.B)),
+            BorderThickness = new Thickness(_activeStyle == WheelVisualStyle.OrbitNodes ? 1.7 : 1.4),
             RenderTransformOrigin = new Point(0.5, 0.5),
             RenderTransform = tfGroup,
-            Effect = CreateNeutralShadow(),
+            Effect = CreateSoftShadow(12, 3, _palette.IsLight ? 0.15 : 0.30),
             Child = content
         };
         AutomationProperties.SetName(border, item.Label);
-        Canvas.SetLeft(border, anchorX - size / 2.0);
-        Canvas.SetTop(border, anchorY - size / 2.0);
+        Canvas.SetLeft(border, anchorX - nodeSize / 2.0);
+        Canvas.SetTop(border, anchorY - nodeSize / 2.0);
 
         return new MainSlotNode
         {
@@ -800,14 +992,12 @@ public partial class ActionRingWindow : Window
             RootVisual = border,
             TileBorder = border,
             IconPath = iconVisual,
-            CompactLabel = compactLabel,
             ScaleTf = scaleTf,
             PullTf = pullTf,
             AnchorX = anchorX,
             AnchorY = anchorY,
             CenterDeg = centerDeg,
-            AccentColor = slotAccent,
-            IsActiveVisual = activeVis,
+            IsActiveTool = isActiveTool,
             IsGeminiIcon = isGemini,
             IsAltIconSegment = false
         };
@@ -820,22 +1010,23 @@ public partial class ActionRingWindow : Window
             : item.ResolveIconPath();
 
         bool isGemini = string.Equals(item.IconKey, "gemini", StringComparison.OrdinalIgnoreCase);
-        var primaryText = ParseHex(_palette.TextPrimaryHex, Color.FromRgb(245, 248, 252));
+        var primaryText = ParseHex(_palette.TextPrimaryHex, Color.FromRgb(248, 250, 252));
+        var activeCol = ParseHex(_palette.ActiveHighlightHex, Color.FromRgb(37, 116, 245));
         var iconStroke = isScrollLocked
-            ? Color.FromRgb(254, 240, 138)
-            : (isGemini ? Color.FromRgb(96, 178, 255) : primaryText);
+            ? Color.FromRgb(245, 158, 11)
+            : (isGemini ? activeCol : primaryText);
 
         var path = new Path
         {
             Data = Geometry.Parse(iconPath),
             Stroke = new SolidColorBrush(iconStroke),
-            Fill = isGemini ? new SolidColorBrush(Color.FromArgb(220, 66, 153, 255)) : Brushes.Transparent,
-            StrokeThickness = isGemini ? 1.45 : 2.0,
+            Fill = isGemini ? new SolidColorBrush(Color.FromArgb(225, activeCol.R, activeCol.G, activeCol.B)) : Brushes.Transparent,
+            StrokeThickness = isGemini ? 1.35 : 2.0,
             StrokeStartLineCap = PenLineCap.Round,
             StrokeEndLineCap = PenLineCap.Round,
             StrokeLineJoin = PenLineJoin.Round,
-            Width = (_settings.ShowCompactLabels ? 18.5 : 22.5) * scale,
-            Height = (_settings.ShowCompactLabels ? 18.5 : 22.5) * scale,
+            Width = 22.0 * scale,
+            Height = 22.0 * scale,
             Stretch = Stretch.Uniform,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center
@@ -843,63 +1034,52 @@ public partial class ActionRingWindow : Window
         return (path, isGemini);
     }
 
-    private Grid BuildMainIconContent(RingMainItem item, Path iconVisual, Color accent, double scale, out TextBlock? compactLabel)
+    private Grid BuildMainIconContent(RingMainItem item, Path iconVisual, Color accent, bool isActiveTool, double scale)
     {
         var grid = new Grid();
-        compactLabel = null;
+        grid.Children.Add(iconVisual);
 
-        if (_settings.ShowCompactLabels)
-        {
-            var sp = new StackPanel
-            {
-                Orientation = Orientation.Vertical,
-                VerticalAlignment = VerticalAlignment.Center,
-                HorizontalAlignment = HorizontalAlignment.Center
-            };
-            sp.Children.Add(iconVisual);
-            compactLabel = new TextBlock
-            {
-                Text = item.Label.Split(' ')[0],
-                Foreground = new SolidColorBrush(ParseHex(_palette.TextSecondaryHex, Color.FromRgb(205, 216, 232))),
-                FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI"),
-                FontSize = Math.Max(8.5, 9.2 * scale),
-                FontWeight = FontWeights.SemiBold,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                Margin = new Thickness(0, 2, 0, 0)
-            };
-            sp.Children.Add(compactLabel);
-            grid.Children.Add(sp);
-        }
-        else
-        {
-            grid.Children.Add(iconVisual);
-        }
-
+        // Subtle ink swatch for Pen (tiny corner badge, never mimics hover fill)
         if (item.Id == "pen" && _xournalState.PenColor >= 0)
         {
             grid.Children.Add(new Ellipse
             {
-                Width = 10 * scale,
-                Height = 10 * scale,
+                Width = 9 * scale,
+                Height = 9 * scale,
                 Fill = new SolidColorBrush(IntToColor(_xournalState.PenColor)),
-                Stroke = Brushes.White,
-                StrokeThickness = 1.4,
+                Stroke = _palette.IsLight ? new SolidColorBrush(Color.FromRgb(15, 23, 42)) : Brushes.White,
+                StrokeThickness = 1.3,
                 HorizontalAlignment = HorizontalAlignment.Right,
                 VerticalAlignment = VerticalAlignment.Bottom,
-                Margin = new Thickness(0, 0, 3 * scale, 3 * scale)
+                Margin = new Thickness(0, 0, 5 * scale, 5 * scale)
             });
         }
-        else if (item.SubItems.Count > 0 && !_settings.ShowCompactLabels)
+        else if (isActiveTool)
+        {
+            // Tiny unobtrusive 5.5px active-tool indicator dot (STRICT single-hover: never full fill!)
+            grid.Children.Add(new Ellipse
+            {
+                Width = 5.5 * scale,
+                Height = 5.5 * scale,
+                Fill = new SolidColorBrush(item.IsScrollLockSlot ? Color.FromRgb(245, 158, 11) : accent),
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(0, 5 * scale, 5 * scale, 0)
+            });
+        }
+
+        // Crisp subtle sub-menu chevron bar at bottom
+        if (item.SubItems.Count > 0)
         {
             grid.Children.Add(new Border
             {
-                Width = 10 * scale,
-                Height = 2.6 * scale,
-                CornerRadius = new CornerRadius(1.3),
-                Background = new SolidColorBrush(Color.FromArgb(215, accent.R, accent.G, accent.B)),
+                Width = 9 * scale,
+                Height = 2.4 * scale,
+                CornerRadius = new CornerRadius(1.2),
+                Background = new SolidColorBrush(Color.FromArgb(190, accent.R, accent.G, accent.B)),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Bottom,
-                Margin = new Thickness(0, 0, 0, 3 * scale)
+                Margin = new Thickness(0, 0, 0, 4 * scale)
             });
         }
 
@@ -937,6 +1117,7 @@ public partial class ActionRingWindow : Window
         }
 
         RefreshCenterHubForInnerFold();
+        RefreshAllHighlightStates();
     }
 
     private void OpenNestedSubRing(int parentSubIndex)
@@ -970,6 +1151,7 @@ public partial class ActionRingWindow : Window
         }
 
         RefreshCenterHubForInnerFold();
+        RefreshAllHighlightStates();
     }
 
     private void CloseSubRingAnimated()
@@ -991,6 +1173,7 @@ public partial class ActionRingWindow : Window
                     _exitingSubNodes.Add(sn);
                 }
                 _subNodes.Clear();
+                StartRenderLoop();
             }
         }
         _openSubParentIndex = -1;
@@ -1015,6 +1198,7 @@ public partial class ActionRingWindow : Window
                     _exitingNestedSubNodes.Add(nn);
                 }
                 _nestedSubNodes.Clear();
+                StartRenderLoop();
             }
         }
         _openNestedParentSubIndex = -1;
@@ -1026,25 +1210,23 @@ public partial class ActionRingWindow : Window
     private SubArcNode CreateSubArcNode(int index, int depth, RingSubItem sub, RingGeometry.SubArcSlot slot, double originX, double originY)
     {
         var activeCol = ParseHex(_palette.ActiveHighlightHex, Color.FromRgb(37, 116, 245));
-        var segCol = ParseHex(_palette.SegmentAccentHex, Color.FromRgb(200, 211, 224));
-        var surfCol = ParseHex(_palette.SurfaceHex, Color.FromRgb(32, 39, 52));
-        var baseCol = ParseHex(_palette.BaseHex, Color.FromRgb(22, 27, 35));
-        var txtCol = ParseHex(_palette.TextPrimaryHex, Color.FromRgb(245, 248, 252));
-        var accent = !string.IsNullOrEmpty(sub.AccentHex) ? ParseHex(sub.AccentHex, activeCol) : activeCol;
+        var borderCol = ParseHex(_palette.BorderHex, Color.FromRgb(82, 101, 130));
+        var segCol = ParseHex(_palette.SegmentAccentHex, Color.FromRgb(203, 213, 225));
+        var surfCol = ParseHex(_palette.SurfaceHex, Color.FromRgb(28, 36, 52));
+        var baseCol = ParseHex(_palette.BaseHex, Color.FromRgb(19, 25, 36));
+        var txtCol = ParseHex(_palette.TextPrimaryHex, Color.FromRgb(248, 250, 252));
 
-        // Slightly deeper matte tone for Level-2 nested band so hierarchy reads effortlessly at a glance
         var slotSurface = depth >= 2 ? BlendColor(baseCol, surfCol, 0.72) : surfCol;
         bool isActive = IsSubItemActive(sub);
 
-        var contentGrid = BuildSubItemContent(sub, txtCol, activeCol, _activeScale);
-
-        double startOffsetX = (originX - slot.AnchorX) * 0.42;
-        double startOffsetY = (originY - slot.AnchorY) * 0.42;
+        var contentGrid = BuildSubItemContent(sub, txtCol, activeCol, _activeScale, out var iconPath, out var badgeLabel, out var sizeDot);
+        double startOffsetX = (originX - slot.AnchorX) * 0.40;
+        double startOffsetY = (originY - slot.AnchorY) * 0.40;
 
         if (UsesSegmentedWedges)
         {
             var wedgeGeo = CreateAnnularArcGeometry(_centerX, _centerY, slot.InnerR, slot.OuterR, slot.StartDeg, slot.EndDeg);
-            double tickThickness = (slot.IsInnerFold ? 3.2 : 4.0) * _activeScale;
+            double tickThickness = (slot.IsInnerFold ? 3.0 : 3.8) * _activeScale;
             var tickGeo = slot.IsInnerFold
                 ? CreateAnnularArcGeometry(_centerX, _centerY, slot.InnerR, slot.InnerR + tickThickness, slot.StartDeg + 0.4, slot.EndDeg - 0.4)
                 : CreateAnnularArcGeometry(_centerX, _centerY, slot.OuterR - tickThickness, slot.OuterR, slot.StartDeg + 0.4, slot.EndDeg - 0.4);
@@ -1052,22 +1234,18 @@ public partial class ActionRingWindow : Window
             var wedgeBody = new Path
             {
                 Data = wedgeGeo,
-                Fill = new SolidColorBrush(isActive ? BlendColor(slotSurface, activeCol, 0.28) : slotSurface),
-                Stroke = new SolidColorBrush(isActive
-                    ? activeCol
-                    : Color.FromArgb(_settings.HighContrastBorders ? (byte)225 : (byte)115, segCol.R, segCol.G, segCol.B)),
-                StrokeThickness = isActive || _settings.HighContrastBorders ? 1.9 : 1.15,
-                Effect = new DropShadowEffect { BlurRadius = 10, ShadowDepth = 2, Opacity = 0.26, Color = Colors.Black }
+                Fill = new SolidColorBrush(slotSurface),
+                Stroke = new SolidColorBrush(Color.FromArgb(145, borderCol.R, borderCol.G, borderCol.B)),
+                StrokeThickness = 1.15,
+                Effect = CreateSoftShadow(10, 2, _palette.IsLight ? 0.13 : 0.28)
             };
 
             var outerTick = new Path
             {
                 Data = tickGeo,
-                Fill = new SolidColorBrush(isActive
-                    ? activeCol
-                    : (sub.HasNestedSubItems
-                        ? Color.FromArgb(220, activeCol.R, activeCol.G, activeCol.B)
-                        : Color.FromArgb(165, segCol.R, segCol.G, segCol.B)))
+                Fill = new SolidColorBrush(sub.HasNestedSubItems
+                    ? Color.FromArgb(215, activeCol.R, activeCol.G, activeCol.B)
+                    : Color.FromArgb(150, segCol.R, segCol.G, segCol.B))
             };
 
             double boxSz = (slot.IsInnerFold ? 32.0 : 38.0) * _activeScale;
@@ -1082,11 +1260,7 @@ public partial class ActionRingWindow : Window
             tfGroup.Children.Add(scaleTf);
             tfGroup.Children.Add(offsetTf);
 
-            var container = new Canvas
-            {
-                Opacity = 0.0,
-                RenderTransform = tfGroup
-            };
+            var container = new Canvas { Opacity = 0.0, RenderTransform = tfGroup };
             container.Children.Add(wedgeBody);
             container.Children.Add(outerTick);
             container.Children.Add(contentGrid);
@@ -1094,28 +1268,61 @@ public partial class ActionRingWindow : Window
 
             return new SubArcNode
             {
-                Index = index,
-                Depth = depth,
-                Item = sub,
-                RootVisual = container,
-                WedgeBody = wedgeBody,
-                WedgeOuterTick = outerTick,
-                ScaleTf = scaleTf,
-                OffsetTf = offsetTf,
-                Slot = slot,
-                OriginX = originX,
-                OriginY = originY,
-                AccentColor = accent,
-                IsActiveVisual = isActive,
-                DelaySeconds = index * 0.009
+                Index = index, Depth = depth, Item = sub, RootVisual = container,
+                ShapeBody = wedgeBody, OuterTick = outerTick,
+                IconPath = iconPath, BadgeLabel = badgeLabel, SizeDot = sizeDot,
+                ScaleTf = scaleTf, OffsetTf = offsetTf, Slot = slot,
+                OriginX = originX, OriginY = originY, IsActiveTool = isActive,
+                DelaySeconds = index * 0.008
+            };
+        }
+        else if (_activeStyle == WheelVisualStyle.PrecisionDials)
+        {
+            double tileSize = (slot.IsInnerFold ? 36.0 : 44.0) * _activeScale;
+            var octBody = new Path
+            {
+                Data = CreateOctagonGeometry(tileSize / 2.0, tileSize / 2.0, tileSize * 0.5),
+                Fill = new SolidColorBrush(slotSurface),
+                Stroke = new SolidColorBrush(Color.FromArgb(165, borderCol.R, borderCol.G, borderCol.B)),
+                StrokeThickness = 1.35,
+                Effect = CreateSoftShadow(10, 2, _palette.IsLight ? 0.14 : 0.28)
+            };
+
+            var scaleTf = new ScaleTransform(0.76, 0.76);
+            var offsetTf = new TranslateTransform(startOffsetX, startOffsetY);
+            var tfGroup = new TransformGroup();
+            tfGroup.Children.Add(scaleTf);
+            tfGroup.Children.Add(offsetTf);
+
+            var grid = new Grid
+            {
+                Width = tileSize, Height = tileSize, Opacity = 0.0,
+                RenderTransformOrigin = new Point(0.5, 0.5),
+                RenderTransform = tfGroup
+            };
+            grid.Children.Add(octBody);
+            grid.Children.Add(contentGrid);
+            AutomationProperties.SetName(grid, sub.Label);
+            Canvas.SetLeft(grid, slot.AnchorX - tileSize / 2.0);
+            Canvas.SetTop(grid, slot.AnchorY - tileSize / 2.0);
+
+            return new SubArcNode
+            {
+                Index = index, Depth = depth, Item = sub, RootVisual = grid,
+                ShapeBody = octBody,
+                IconPath = iconPath, BadgeLabel = badgeLabel, SizeDot = sizeDot,
+                ScaleTf = scaleTf, OffsetTf = offsetTf, Slot = slot,
+                OriginX = originX, OriginY = originY, IsActiveTool = isActive,
+                DelaySeconds = index * 0.008
             };
         }
         else
         {
-            double tileSize = (slot.IsInnerFold ? 36.0 : 42.0) * _activeScale;
-            double radius = _settings.WheelStyle == WheelVisualStyle.PrecisionTiles ? 11.5 * _activeScale : tileSize * 0.5;
+            // MinimalOpen (Default), SoftPills, OrbitNodes -> crisp floating circular or squircle sub-medallions!
+            double tileSize = (slot.IsInnerFold ? 36.0 : 44.0) * _activeScale;
+            double radius = _activeStyle == WheelVisualStyle.SoftPills ? 13.0 * _activeScale : tileSize * 0.5;
 
-            var scaleTf = new ScaleTransform(0.72, 0.72);
+            var scaleTf = new ScaleTransform(0.74, 0.74);
             var offsetTf = new TranslateTransform(startOffsetX, startOffsetY);
             var tfGroup = new TransformGroup();
             tfGroup.Children.Add(scaleTf);
@@ -1126,15 +1333,13 @@ public partial class ActionRingWindow : Window
                 Width = tileSize,
                 Height = tileSize,
                 CornerRadius = new CornerRadius(radius),
-                Background = new SolidColorBrush(isActive ? BlendColor(slotSurface, activeCol, 0.28) : slotSurface),
-                BorderBrush = new SolidColorBrush(isActive
-                    ? activeCol
-                    : Color.FromArgb(_settings.HighContrastBorders ? (byte)225 : (byte)125, segCol.R, segCol.G, segCol.B)),
-                BorderThickness = new Thickness(isActive || _settings.HighContrastBorders ? 2.1 : 1.3),
+                Background = new SolidColorBrush(slotSurface),
+                BorderBrush = new SolidColorBrush(Color.FromArgb(165, borderCol.R, borderCol.G, borderCol.B)),
+                BorderThickness = new Thickness(1.4),
                 Opacity = 0.0,
                 RenderTransformOrigin = new Point(0.5, 0.5),
                 RenderTransform = tfGroup,
-                Effect = CreateNeutralShadow(),
+                Effect = CreateSoftShadow(11, 2, _palette.IsLight ? 0.15 : 0.28),
                 Child = contentGrid
             };
             AutomationProperties.SetName(border, sub.Label);
@@ -1143,46 +1348,43 @@ public partial class ActionRingWindow : Window
 
             return new SubArcNode
             {
-                Index = index,
-                Depth = depth,
-                Item = sub,
-                RootVisual = border,
+                Index = index, Depth = depth, Item = sub, RootVisual = border,
                 TileBorder = border,
-                ScaleTf = scaleTf,
-                OffsetTf = offsetTf,
-                Slot = slot,
-                OriginX = originX,
-                OriginY = originY,
-                AccentColor = accent,
-                IsActiveVisual = isActive,
-                DelaySeconds = index * 0.009
+                IconPath = iconPath, BadgeLabel = badgeLabel, SizeDot = sizeDot,
+                ScaleTf = scaleTf, OffsetTf = offsetTf, Slot = slot,
+                OriginX = originX, OriginY = originY, IsActiveTool = isActive,
+                DelaySeconds = index * 0.008
             };
         }
     }
 
-    private static Grid BuildSubItemContent(RingSubItem sub, Color txtCol, Color activeCol, double scale)
+    private Grid BuildSubItemContent(
+        RingSubItem sub, Color txtCol, Color activeCol, double scale,
+        out Path? iconPath, out TextBlock? badgeLabel, out Ellipse? sizeDot)
     {
+        iconPath = null;
+        badgeLabel = null;
+        sizeDot = null;
         var grid = new Grid();
-        UIElement child;
 
         if (!string.IsNullOrEmpty(sub.SwatchHex))
         {
             var swatchCol = ParseHex(sub.SwatchHex, Colors.White);
-            child = new Ellipse
+            grid.Children.Add(new Ellipse
             {
                 Width = 20 * scale,
                 Height = 20 * scale,
                 Fill = new SolidColorBrush(swatchCol),
-                Stroke = new SolidColorBrush(Color.FromArgb(230, 255, 255, 255)),
+                Stroke = new SolidColorBrush(_palette.IsLight ? Color.FromArgb(200, 15, 23, 42) : Color.FromArgb(230, 255, 255, 255)),
                 StrokeThickness = 1.7,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center
-            };
+            });
         }
         else if (sub.SizeDotDiameter > 0)
         {
             double d = Math.Clamp(sub.SizeDotDiameter, 5.0, 19.0) * scale;
-            child = new Ellipse
+            sizeDot = new Ellipse
             {
                 Width = d,
                 Height = d,
@@ -1190,10 +1392,11 @@ public partial class ActionRingWindow : Window
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center
             };
+            grid.Children.Add(sizeDot);
         }
         else if (!string.IsNullOrEmpty(sub.IconKey))
         {
-            child = new Path
+            iconPath = new Path
             {
                 Data = Geometry.Parse(IconLibrary.GetPath(sub.IconKey)),
                 Stroke = new SolidColorBrush(txtCol),
@@ -1207,10 +1410,11 @@ public partial class ActionRingWindow : Window
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center
             };
+            grid.Children.Add(iconPath);
         }
         else
         {
-            child = new TextBlock
+            badgeLabel = new TextBlock
             {
                 Text = sub.BadgeText ?? sub.Label[..Math.Min(3, sub.Label.Length)],
                 Foreground = new SolidColorBrush(txtCol),
@@ -1220,11 +1424,9 @@ public partial class ActionRingWindow : Window
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center
             };
+            grid.Children.Add(badgeLabel);
         }
 
-        grid.Children.Add(child);
-
-        // Crisp subtle indicator dot showing this Level-1 item opens a Level-2 nested sub-menu
         if (sub.HasNestedSubItems)
         {
             grid.Children.Add(new Ellipse
@@ -1234,7 +1436,7 @@ public partial class ActionRingWindow : Window
                 Fill = new SolidColorBrush(activeCol),
                 HorizontalAlignment = HorizontalAlignment.Right,
                 VerticalAlignment = VerticalAlignment.Top,
-                Margin = new Thickness(0, 2 * scale, 2 * scale, 0)
+                Margin = new Thickness(0, 3 * scale, 3 * scale, 0)
             });
         }
 
@@ -1267,20 +1469,22 @@ public partial class ActionRingWindow : Window
         _lastFrameTicks = nowTicks;
         dt = Math.Clamp(dt, 0.001, 0.033);
 
-        double speed = Math.Clamp(_settings.AnimationSpeed, 0.5, 2.0);
+        double speed = Math.Clamp(_settings.AnimationSpeed, 0.6, 1.8);
         double scaledDt = dt * speed;
         bool reduced = _settings.ReducedMotion;
 
         if (_isClosingAnimation)
         {
-            _ringOpenSpring.Step(0.74, 720.0, 42.0, scaledDt);
-            _ringOpacitySpring.Step(0.0, 620.0, 38.0, scaledDt);
+            _ringOpenSpring.Step(0.76, 720.0, 42.0, scaledDt);
+            _ringOpacitySpring.Step(0.0, 640.0, 38.0, scaledDt);
             ApplyRingRootTransform();
 
             if (_ringOpacitySpring.Value <= 0.03)
                 FinishHide(_pendingCloseReason);
             return;
         }
+
+        bool anyActive = false;
 
         if (reduced)
         {
@@ -1289,8 +1493,10 @@ public partial class ActionRingWindow : Window
         }
         else
         {
-            _ringOpenSpring.Step(1.0, 560.0, 30.0, scaledDt);
-            _ringOpacitySpring.Step(_settings.RingOpacity, 460.0, 32.0, scaledDt);
+            _ringOpenSpring.Step(1.0, 560.0, 31.0, scaledDt);
+            _ringOpacitySpring.Step(_settings.RingOpacity, 480.0, 33.0, scaledDt);
+            if (!_ringOpenSpring.IsSettled(1.0) || !_ringOpacitySpring.IsSettled(_settings.RingOpacity))
+                anyActive = true;
         }
         ApplyRingRootTransform();
 
@@ -1302,7 +1508,7 @@ public partial class ActionRingWindow : Window
         bool centerPressed = _penTipDownOnOverlay && centerHovered;
         double centerTargetScale = centerPressed ? 0.94 : (centerHovered ? 1.07 : 1.0);
         var (cPullX, cPullY) = (magEnabled && centerHovered)
-            ? RingHitTester.ComputeMagneticPull(_lastPointer.X, _lastPointer.Y, _centerX, _centerY, magStrength, 3.8 * _activeScale)
+            ? RingHitTester.ComputeMagneticPull(_lastPointer.X, _lastPointer.Y, _centerX, _centerY, magStrength, 3.6 * _activeScale)
             : (0.0, 0.0);
 
         if (reduced)
@@ -1316,23 +1522,24 @@ public partial class ActionRingWindow : Window
             _centerScaleSpring.Step(centerTargetScale, 540.0, 31.0, scaledDt);
             _centerPullXSpring.Step(cPullX, 460.0, 30.0, scaledDt);
             _centerPullYSpring.Step(cPullY, 460.0, 30.0, scaledDt);
+            if (!_centerScaleSpring.IsSettled(centerTargetScale) || !_centerPullXSpring.IsSettled(cPullX, 0.05) || !_centerPullYSpring.IsSettled(cPullY, 0.05))
+                anyActive = true;
         }
         _centerHubScale.ScaleX = _centerScaleSpring.Value;
         _centerHubScale.ScaleY = _centerScaleSpring.Value;
         _centerHubPull.X = _centerPullXSpring.Value;
         _centerHubPull.Y = _centerPullYSpring.Value;
 
-        // Main ring slots spring + subtle magnetic pull
-        double mainHoverScale = UsesSegmentedWedges ? 1.065 : 1.14;
-        double mainMaxPull = UsesSegmentedWedges ? 3.5 : 5.2;
+        // Main slots: STRICTLY only the single hovered item scales up & pulls magnetically!
+        double mainHoverScale = UsesSegmentedWedges ? 1.065 : 1.13;
+        double mainMaxPull = UsesSegmentedWedges ? 3.2 : 4.8;
         for (int i = 0; i < _mainNodes.Count; i++)
         {
             var n = _mainNodes[i];
             bool isHovered = _currentHit.Kind == RingHitTester.HitKind.MainBubble && _currentHit.Index == i;
-            bool isParentOfSub = _openSubParentIndex == i;
             bool isPressed = _penTipDownOnOverlay && isHovered;
 
-            double targetScale = isPressed ? 0.96 : (isHovered ? mainHoverScale : (isParentOfSub ? 1.035 : 1.0));
+            double targetScale = isPressed ? 0.94 : (isHovered ? mainHoverScale : 1.0);
             var (tx, ty) = (magEnabled && isHovered)
                 ? RingHitTester.ComputeMagneticPull(_lastPointer.X, _lastPointer.Y, n.AnchorX, n.AnchorY, magStrength, mainMaxPull * _activeScale)
                 : (0.0, 0.0);
@@ -1348,6 +1555,8 @@ public partial class ActionRingWindow : Window
                 n.ScaleSpring.Step(targetScale, 560.0, 31.0, scaledDt);
                 n.PullXSpring.Step(tx, 460.0, 30.0, scaledDt);
                 n.PullYSpring.Step(ty, 460.0, 30.0, scaledDt);
+                if (!n.ScaleSpring.IsSettled(targetScale) || !n.PullXSpring.IsSettled(tx, 0.05) || !n.PullYSpring.IsSettled(ty, 0.05))
+                    anyActive = true;
             }
 
             n.ScaleTf.ScaleX = n.ScaleSpring.Value;
@@ -1356,38 +1565,48 @@ public partial class ActionRingWindow : Window
             n.PullTf.Y = n.PullYSpring.Value;
         }
 
-        // Level-1 concentric sub-arc nodes
-        StepActiveSubNodes(_subNodes, RingHitTester.HitKind.SubBubble, _openNestedParentSubIndex, scaledDt, reduced, magEnabled, magStrength);
-        StepExitingSubNodes(_exitingSubNodes, ExitingSubRingLayer, scaledDt);
+        // Level-1 & Level-2 sub-nodes
+        if (StepActiveSubNodes(_subNodes, RingHitTester.HitKind.SubBubble, scaledDt, reduced, magEnabled, magStrength))
+            anyActive = true;
+        if (StepExitingSubNodes(_exitingSubNodes, ExitingSubRingLayer, scaledDt))
+            anyActive = true;
+        if (StepActiveSubNodes(_nestedSubNodes, RingHitTester.HitKind.NestedSubBubble, scaledDt, reduced, magEnabled, magStrength))
+            anyActive = true;
+        if (StepExitingSubNodes(_exitingNestedSubNodes, ExitingNestedSubRingLayer, scaledDt))
+            anyActive = true;
 
-        // Level-2 nested concentric sub-arc nodes
-        StepActiveSubNodes(_nestedSubNodes, RingHitTester.HitKind.NestedSubBubble, -1, scaledDt, reduced, magEnabled, magStrength);
-        StepExitingSubNodes(_exitingNestedSubNodes, ExitingNestedSubRingLayer, scaledDt);
+        // Battery optimization: once every spring has settled cleanly, unhook 60/120fps rendering until next stylus input!
+        if (!anyActive && !_penTipDownOnOverlay)
+        {
+            StopRenderLoop();
+        }
     }
 
-    private void StepActiveSubNodes(
+    private bool StepActiveSubNodes(
         List<SubArcNode> nodes,
         RingHitTester.HitKind hitKind,
-        int activeChildParentIndex,
         double scaledDt,
         bool reduced,
         bool magEnabled,
         double magStrength)
     {
-        double hoverScale = UsesSegmentedWedges ? 1.075 : 1.14;
-        double maxPull = UsesSegmentedWedges ? 3.4 : 4.5;
+        bool anyActive = false;
+        double hoverScale = UsesSegmentedWedges ? 1.07 : 1.13;
+        double maxPull = UsesSegmentedWedges ? 3.2 : 4.2;
 
         for (int i = 0; i < nodes.Count; i++)
         {
             var sn = nodes[i];
             sn.AgeSeconds += scaledDt;
-            if (!reduced && sn.AgeSeconds < sn.DelaySeconds) continue;
+            if (!reduced && sn.AgeSeconds < sn.DelaySeconds)
+            {
+                anyActive = true;
+                continue;
+            }
 
             bool isHovered = _currentHit.Kind == hitKind && _currentHit.Index == i;
-            bool isParentOfNested = activeChildParentIndex == i;
             bool isPressed = _penTipDownOnOverlay && isHovered;
-
-            double targetScale = isPressed ? 0.95 : (isHovered ? hoverScale : (isParentOfNested ? 1.04 : 1.0));
+            double targetScale = isPressed ? 0.94 : (isHovered ? hoverScale : 1.0);
             var (tx, ty) = (magEnabled && isHovered)
                 ? RingHitTester.ComputeMagneticPull(_lastPointer.X, _lastPointer.Y, sn.Slot.AnchorX, sn.Slot.AnchorY, magStrength, maxPull * _activeScale)
                 : (0.0, 0.0);
@@ -1405,20 +1624,24 @@ public partial class ActionRingWindow : Window
                 sn.ScaleSpring.Step(targetScale, 580.0, 31.0, scaledDt);
                 sn.PullXSpring.Step(tx, 460.0, 30.0, scaledDt);
                 sn.PullYSpring.Step(ty, 460.0, 30.0, scaledDt);
+                if (!sn.FanSpring.IsSettled(1.0) || !sn.ScaleSpring.IsSettled(targetScale) ||
+                    !sn.PullXSpring.IsSettled(tx, 0.05) || !sn.PullYSpring.IsSettled(ty, 0.05))
+                    anyActive = true;
             }
 
             ApplySubNodeTransform(sn);
             sn.RootVisual.Opacity = Math.Clamp(sn.FanSpring.Value * 1.45, 0.0, 1.0);
         }
+        return anyActive;
     }
 
-    private static void StepExitingSubNodes(List<SubArcNode> exiting, Canvas layer, double scaledDt)
+    private static bool StepExitingSubNodes(List<SubArcNode> exiting, Canvas layer, double scaledDt)
     {
         for (int i = exiting.Count - 1; i >= 0; i--)
         {
             var en = exiting[i];
-            en.FanSpring.Step(0.0, 700.0, 38.0, scaledDt);
-            en.ScaleSpring.Step(0.68, 700.0, 38.0, scaledDt);
+            en.FanSpring.Step(0.0, 720.0, 38.0, scaledDt);
+            en.ScaleSpring.Step(0.68, 720.0, 38.0, scaledDt);
             en.PullXSpring.Step(0.0, 520.0, 30.0, scaledDt);
             en.PullYSpring.Step(0.0, 520.0, 30.0, scaledDt);
 
@@ -1431,6 +1654,7 @@ public partial class ActionRingWindow : Window
                 exiting.RemoveAt(i);
             }
         }
+        return exiting.Count > 0;
     }
 
     private void ApplyRingRootTransform()
@@ -1449,8 +1673,8 @@ public partial class ActionRingWindow : Window
     private static void ApplySubNodeTransform(SubArcNode sn)
     {
         double invFan = 1.0 - sn.FanSpring.Value;
-        sn.OffsetTf.X = (sn.OriginX - sn.Slot.AnchorX) * 0.42 * invFan + sn.PullXSpring.Value;
-        sn.OffsetTf.Y = (sn.OriginY - sn.Slot.AnchorY) * 0.42 * invFan + sn.PullYSpring.Value;
+        sn.OffsetTf.X = (sn.OriginX - sn.Slot.AnchorX) * 0.40 * invFan + sn.PullXSpring.Value;
+        sn.OffsetTf.Y = (sn.OriginY - sn.Slot.AnchorY) * 0.40 * invFan + sn.PullYSpring.Value;
         sn.ScaleTf.ScaleX = Math.Clamp(sn.ScaleSpring.Value, 0.35, 1.4);
         sn.ScaleTf.ScaleY = Math.Clamp(sn.ScaleSpring.Value, 0.35, 1.4);
     }
@@ -1462,7 +1686,7 @@ public partial class ActionRingWindow : Window
         _lastPointer = pt;
         _hasPointer = true;
 
-        var hit = PerformAnchorHitTest(pt);
+        var hit = PerformRadialHitTest(pt);
         if (hit != _currentHit)
         {
             var prev = _currentHit;
@@ -1474,6 +1698,9 @@ public partial class ActionRingWindow : Window
         {
             CloseSubRingAnimated();
         }
+
+        if (!_settings.ReducedMotion)
+            StartRenderLoop();
     }
 
     private void HandleStylusDown(Point pt)
@@ -1483,7 +1710,7 @@ public partial class ActionRingWindow : Window
         _lastPointer = pt;
         _hasPointer = true;
 
-        var hit = PerformAnchorHitTest(pt);
+        var hit = PerformRadialHitTest(pt);
         if (hit != _currentHit)
         {
             var prev = _currentHit;
@@ -1493,6 +1720,7 @@ public partial class ActionRingWindow : Window
 
         _penTipDownOnOverlay = true;
         _penDownHit = hit;
+        if (!_settings.ReducedMotion) StartRenderLoop();
     }
 
     private void HandleStylusUp(Point pt)
@@ -1502,81 +1730,82 @@ public partial class ActionRingWindow : Window
         _penTipDownOnOverlay = false;
 
         _lastPointer = pt;
-        var upHit = PerformAnchorHitTest(pt);
+        var upHit = PerformRadialHitTest(pt);
         var finalHit = upHit.Kind != RingHitTester.HitKind.None ? upHit : _penDownHit;
         long elapsed = Environment.TickCount64 - _openedAtMs;
 
         if (finalHit.Kind == RingHitTester.HitKind.NestedSubBubble && finalHit.Index >= 0 && finalHit.Index < _nestedSubNodes.Count)
         {
-            var nested = _nestedSubNodes[finalHit.Index].Item;
-            TriggerAction(nested.Action, nested.Label);
+            var node = _nestedSubNodes[finalHit.Index];
+            TriggerAction(node.Item.Action, node.Item.Label, pulseNode: () => { node.ScaleSpring.Velocity = -4.0; });
         }
         else if (finalHit.Kind == RingHitTester.HitKind.SubBubble && finalHit.Index >= 0 && finalHit.Index < _subNodes.Count)
         {
-            var sub = _subNodes[finalHit.Index].Item;
-            TriggerAction(sub.Action, sub.Label);
+            var node = _subNodes[finalHit.Index];
+            TriggerAction(node.Item.Action, node.Item.Label, pulseNode: () => { node.ScaleSpring.Velocity = -4.0; });
         }
         else if (finalHit.Kind == RingHitTester.HitKind.MainBubble && finalHit.Index >= 0 && finalHit.Index < _mainNodes.Count)
         {
             if (elapsed < 60) return;
-            var main = _mainNodes[finalHit.Index].Item;
-            TriggerAction(main.DirectAction, main.Label);
+            var node = _mainNodes[finalHit.Index];
+            TriggerAction(node.Item.DirectAction, node.Item.Label, pulseNode: () => { node.ScaleSpring.Velocity = -4.0; });
         }
         else if (finalHit.Kind == RingHitTester.HitKind.CenterClose)
         {
-            if (elapsed >= 110) HideRing("center_close");
+            if (elapsed >= 100) HideRing("center_close");
         }
         else
         {
-            if (elapsed >= 110) HideRing("outside_pen_tap");
+            if (elapsed >= 100) HideRing("outside_pen_tap");
         }
     }
 
-    private RingHitTester.HitResult PerformAnchorHitTest(Point pt)
+    private RingHitTester.HitResult PerformRadialHitTest(Point pt)
     {
-        var mainAnchors = new (double X, double Y)[_mainNodes.Count];
-        for (int i = 0; i < _mainNodes.Count; i++)
-            mainAnchors[i] = (_mainNodes[i].AnchorX, _mainNodes[i].AnchorY);
-
-        var subAnchors = new (double X, double Y)[_subNodes.Count];
-        for (int i = 0; i < _subNodes.Count; i++)
-            subAnchors[i] = (_subNodes[i].Slot.AnchorX, _subNodes[i].Slot.AnchorY);
-
-        var nestedAnchors = new (double X, double Y)[_nestedSubNodes.Count];
-        for (int i = 0; i < _nestedSubNodes.Count; i++)
-            nestedAnchors[i] = (_nestedSubNodes[i].Slot.AnchorX, _nestedSubNodes[i].Slot.AnchorY);
-
+        double ringRadius = RingGeometry.MainRingRadius * _activeScale;
+        double bubbleSize = RingGeometry.MainBubbleSize * _activeScale;
         bool anyInnerFold = HasInnerFoldedSubArc();
-        double centerHit = (anyInnerFold || !_settings.ShowCenterReadout ? 26.0 : 46.0) * _activeScale;
 
-        return RingHitTester.HitTest(
+        // Clean center close radius + clean dead-zone gap before main ring inner boundary!
+        double centerCloseR = (anyInnerFold || !_settings.ShowCenterReadout ? 26.0 : 48.0) * _activeScale;
+        double mainInnerR = Math.Max(centerCloseR + 10.0 * _activeScale, ringRadius - bubbleSize * 0.62);
+        double mainOuterR = ringRadius + bubbleSize * 0.68;
+
+        var subSlots = new RingGeometry.SubArcSlot[_subNodes.Count];
+        for (int i = 0; i < _subNodes.Count; i++) subSlots[i] = _subNodes[i].Slot;
+
+        var nestedSlots = new RingGeometry.SubArcSlot[_nestedSubNodes.Count];
+        for (int i = 0; i < _nestedSubNodes.Count; i++) nestedSlots[i] = _nestedSubNodes[i].Slot;
+
+        return RingHitTester.HitTestRadial(
             pt.X, pt.Y,
             _centerX, _centerY,
-            centerHitRadius: centerHit,
-            mainAnchors,
-            mainHitRadius: (RingGeometry.MainBubbleSize * _activeScale) * 0.62,
-            subAnchors,
-            subHitRadius: (RingGeometry.SubBubbleSize * _activeScale) * 0.64,
-            nestedAnchors,
-            nestedSubHitRadius: (RingGeometry.SubBubbleSize * _activeScale) * 0.64);
+            centerCloseRadius: centerCloseR,
+            mainInnerRadius: mainInnerR,
+            mainOuterRadius: mainOuterR,
+            mainCount: _mainNodes.Count,
+            subSlots: subSlots,
+            nestedSlots: nestedSlots,
+            radialPad: 9.0 * _activeScale,
+            anglePadDeg: 2.5);
     }
 
     private bool IsInsideSubCorridor(Point pt)
     {
         if (_openSubParentIndex < 0 || _openSubParentIndex >= _mainNodes.Count) return false;
         var parent = _mainNodes[_openSubParentIndex];
-        if (double.Hypot(pt.X - parent.AnchorX, pt.Y - parent.AnchorY) <= 84 * _activeScale)
+        if (double.Hypot(pt.X - parent.AnchorX, pt.Y - parent.AnchorY) <= 88 * _activeScale)
             return true;
 
         foreach (var sn in _subNodes)
         {
-            if (double.Hypot(pt.X - sn.Slot.AnchorX, pt.Y - sn.Slot.AnchorY) <= 72 * _activeScale)
+            if (double.Hypot(pt.X - sn.Slot.AnchorX, pt.Y - sn.Slot.AnchorY) <= 74 * _activeScale)
                 return true;
         }
 
         foreach (var nn in _nestedSubNodes)
         {
-            if (double.Hypot(pt.X - nn.Slot.AnchorX, pt.Y - nn.Slot.AnchorY) <= 72 * _activeScale)
+            if (double.Hypot(pt.X - nn.Slot.AnchorX, pt.Y - nn.Slot.AnchorY) <= 74 * _activeScale)
                 return true;
         }
 
@@ -1588,17 +1817,17 @@ public partial class ActionRingWindow : Window
 
     private void OnHitChanged(RingHitTester.HitResult prev, RingHitTester.HitResult curr)
     {
-        RefreshMainVisualStates();
-        RefreshSubVisualStates(_subNodes, RingHitTester.HitKind.SubBubble, _openNestedParentSubIndex);
-        RefreshSubVisualStates(_nestedSubNodes, RingHitTester.HitKind.NestedSubBubble, -1);
+        RefreshAllHighlightStates();
 
-        var segCol = ParseHex(_palette.SegmentAccentHex, Color.FromRgb(200, 211, 224));
-        if (_centerHub is not null)
-        {
-            _centerHub.BorderBrush = curr.Kind == RingHitTester.HitKind.CenterClose
-                ? new SolidColorBrush(Color.FromRgb(248, 113, 113))
-                : new SolidColorBrush(Color.FromArgb(_settings.HighContrastBorders ? (byte)225 : (byte)135, segCol.R, segCol.G, segCol.B));
-        }
+        var borderCol = ParseHex(_palette.BorderHex, Color.FromRgb(82, 101, 130));
+        var closeBorder = curr.Kind == RingHitTester.HitKind.CenterClose
+            ? new SolidColorBrush(Color.FromRgb(248, 113, 113))
+            : new SolidColorBrush(Color.FromArgb(170, borderCol.R, borderCol.G, borderCol.B));
+
+        if (_centerOctagonBody is not null)
+            _centerOctagonBody.Stroke = closeBorder;
+        else if (_centerHub is not null)
+            _centerHub.BorderBrush = closeBorder;
 
         if (curr.Kind == RingHitTester.HitKind.CenterClose)
         {
@@ -1612,10 +1841,10 @@ public partial class ActionRingWindow : Window
         {
             var n = _mainNodes[curr.Index];
             string primary = n.Item.IsScrollLockSlot
-                ? (_scrollZoomLocked ? "Unlock" : "Lock Scroll")
+                ? (_scrollZoomLocked ? "Unlock Pen" : "Pen Lock")
                 : n.Item.Label;
-            string subHint = n.Item.SubItems.Count > 0
-                ? (n.Item.SubLabel ?? $"{n.Item.SubItems.Count} options")
+            string subHint = n.Item.DirectAction.KeepWheelOpen
+                ? "Tap repeatedly"
                 : (n.Item.SubLabel ?? "Pen tap");
 
             ShowSingleHoverLabel(primary, subHint, _palette.ActiveHighlightHex);
@@ -1648,7 +1877,7 @@ public partial class ActionRingWindow : Window
             string accentHex = sn.Item.SwatchHex ?? _palette.ActiveHighlightHex;
             string subHint = sn.Item.HasNestedSubItems
                 ? $"{parentTitle} › {sn.Item.SubItems.Count}"
-                : (sn.IsActiveVisual ? "Active" : parentTitle);
+                : (sn.Item.Action.KeepWheelOpen ? "Tap repeatedly" : parentTitle);
 
             ShowSingleHoverLabel(sn.Item.Label, subHint, accentHex);
 
@@ -1675,7 +1904,7 @@ public partial class ActionRingWindow : Window
                 ? _subNodes[_openNestedParentSubIndex].Item.Label
                 : "";
             string accentHex = nn.Item.SwatchHex ?? _palette.ActiveHighlightHex;
-            string subHint = nn.IsActiveVisual ? "Active" : groupTitle;
+            string subHint = nn.Item.Action.KeepWheelOpen ? "Tap repeatedly" : groupTitle;
 
             ShowSingleHoverLabel(nn.Item.Label, subHint, accentHex);
         }
@@ -1690,11 +1919,141 @@ public partial class ActionRingWindow : Window
     }
 
     /// <summary>
-    /// Displays the hovered item's label ONCE only:
-    /// - Normally inside the center info circle (with top TooltipPill strictly Collapsed so it NEVER duplicates!).
-    /// - Falls back to the single compact TooltipPill ONLY when Center Readout is disabled OR when a sub-menu
-    ///   temporarily folded into the center cavity (shrinking the hub to ×).
+    /// STRICT SINGLE-ITEM HOVER RENDERER:
+    /// Only the single _currentHit item receives the bright accent hover fill, accent rim, and inverted contrast icon.
+    /// No two items are EVER highlighted simultaneously!
     /// </summary>
+    private void RefreshAllHighlightStates()
+    {
+        var surfCol = ParseHex(_palette.SurfaceHex, Color.FromRgb(28, 36, 52));
+        var altCol = ParseHex(_palette.AltSegmentHex, surfCol);
+        var baseCol = ParseHex(_palette.BaseHex, Color.FromRgb(19, 25, 36));
+        var borderCol = ParseHex(_palette.BorderHex, Color.FromRgb(82, 101, 130));
+        var segCol = ParseHex(_palette.SegmentAccentHex, Color.FromRgb(203, 213, 225));
+        var activeCol = ParseHex(_palette.ActiveHighlightHex, Color.FromRgb(37, 116, 245));
+        var activeTxtCol = ParseHex(_palette.ActiveTextHex, Colors.White);
+        var normalTxtCol = ParseHex(_palette.TextPrimaryHex, Color.FromRgb(248, 250, 252));
+
+        // 1. Main Ring Nodes
+        for (int i = 0; i < _mainNodes.Count; i++)
+        {
+            var n = _mainNodes[i];
+            bool isSingleHover = _currentHit.Kind == RingHitTester.HitKind.MainBubble && _currentHit.Index == i;
+            bool isOpenParent = !isSingleHover && _openSubParentIndex == i;
+            bool isScrollLocked = n.Item.IsScrollLockSlot && _scrollZoomLocked;
+            var hoverCol = isScrollLocked ? Color.FromRgb(245, 158, 11) : activeCol;
+            var hoverIconCol = isScrollLocked ? Color.FromRgb(15, 23, 42) : activeTxtCol;
+            var nodeSurf = n.IsAltIconSegment ? altCol : surfCol;
+
+            n.IsHighlighted = isSingleHover;
+
+            Color fill = isSingleHover
+                ? hoverCol
+                : (isOpenParent ? BlendColor(nodeSurf, borderCol, 0.14) : nodeSurf);
+
+            Color stroke = isSingleHover
+                ? hoverCol
+                : (isOpenParent ? Color.FromArgb(205, borderCol.R, borderCol.G, borderCol.B) : Color.FromArgb(145, borderCol.R, borderCol.G, borderCol.B));
+            double strokeW = isSingleHover ? 2.2 : (isOpenParent ? 1.65 : 1.25);
+
+            if (n.ShapeBody is not null)
+            {
+                n.ShapeBody.Fill = new SolidColorBrush(fill);
+                n.ShapeBody.Stroke = new SolidColorBrush(stroke);
+                n.ShapeBody.StrokeThickness = strokeW;
+            }
+            if (n.OuterTick is not null)
+            {
+                n.OuterTick.Fill = new SolidColorBrush(isSingleHover
+                    ? hoverIconCol
+                    : (n.IsAltIconSegment
+                        ? Color.FromArgb(225, activeCol.R, activeCol.G, activeCol.B)
+                        : Color.FromArgb(165, segCol.R, segCol.G, segCol.B)));
+            }
+            if (n.TileBorder is not null)
+            {
+                n.TileBorder.Background = new SolidColorBrush(fill);
+                n.TileBorder.BorderBrush = new SolidColorBrush(stroke);
+                n.TileBorder.BorderThickness = new Thickness(strokeW);
+            }
+
+            // Crisp icon contrast against hover fill vs resting surface
+            if (isSingleHover)
+            {
+                n.IconPath.Stroke = new SolidColorBrush(hoverIconCol);
+                if (n.IsGeminiIcon) n.IconPath.Fill = new SolidColorBrush(hoverIconCol);
+            }
+            else
+            {
+                var restStroke = isScrollLocked
+                    ? Color.FromRgb(245, 158, 11)
+                    : (n.IsGeminiIcon ? activeCol : normalTxtCol);
+                n.IconPath.Stroke = new SolidColorBrush(restStroke);
+                if (n.IsGeminiIcon) n.IconPath.Fill = new SolidColorBrush(Color.FromArgb(225, activeCol.R, activeCol.G, activeCol.B));
+            }
+        }
+
+        // 2. Level-1 & Level-2 Sub-Arc Nodes
+        ApplySubHighlightGroup(_subNodes, RingHitTester.HitKind.SubBubble, _openNestedParentSubIndex, surfCol, baseCol, borderCol, segCol, activeCol, activeTxtCol, normalTxtCol);
+        ApplySubHighlightGroup(_nestedSubNodes, RingHitTester.HitKind.NestedSubBubble, -1, surfCol, baseCol, borderCol, segCol, activeCol, activeTxtCol, normalTxtCol);
+    }
+
+    private void ApplySubHighlightGroup(
+        List<SubArcNode> nodes,
+        RingHitTester.HitKind kind,
+        int openNestedParent,
+        Color surfCol,
+        Color baseCol,
+        Color borderCol,
+        Color segCol,
+        Color activeCol,
+        Color activeTxtCol,
+        Color normalTxtCol)
+    {
+        for (int i = 0; i < nodes.Count; i++)
+        {
+            var sn = nodes[i];
+            bool isSingleHover = _currentHit.Kind == kind && _currentHit.Index == i;
+            bool isOpenParent = !isSingleHover && openNestedParent == i;
+            sn.IsHighlighted = isSingleHover;
+
+            var restSurf = sn.Depth >= 2 ? BlendColor(baseCol, surfCol, 0.72) : surfCol;
+            Color fill = isSingleHover
+                ? activeCol
+                : (isOpenParent ? BlendColor(restSurf, borderCol, 0.16) : restSurf);
+            Color stroke = isSingleHover
+                ? activeCol
+                : (isOpenParent ? Color.FromArgb(215, borderCol.R, borderCol.G, borderCol.B) : Color.FromArgb(155, borderCol.R, borderCol.G, borderCol.B));
+            double strokeW = isSingleHover ? 2.2 : (isOpenParent ? 1.65 : 1.25);
+
+            if (sn.ShapeBody is not null)
+            {
+                sn.ShapeBody.Fill = new SolidColorBrush(fill);
+                sn.ShapeBody.Stroke = new SolidColorBrush(stroke);
+                sn.ShapeBody.StrokeThickness = strokeW;
+            }
+            if (sn.OuterTick is not null)
+            {
+                sn.OuterTick.Fill = new SolidColorBrush(isSingleHover
+                    ? activeTxtCol
+                    : (sn.Item.HasNestedSubItems
+                        ? Color.FromArgb(215, activeCol.R, activeCol.G, activeCol.B)
+                        : Color.FromArgb(150, segCol.R, segCol.G, segCol.B)));
+            }
+            if (sn.TileBorder is not null)
+            {
+                sn.TileBorder.Background = new SolidColorBrush(fill);
+                sn.TileBorder.BorderBrush = new SolidColorBrush(stroke);
+                sn.TileBorder.BorderThickness = new Thickness(strokeW);
+            }
+
+            var fgBrush = new SolidColorBrush(isSingleHover ? activeTxtCol : normalTxtCol);
+            if (sn.IconPath is not null) sn.IconPath.Stroke = fgBrush;
+            if (sn.BadgeLabel is not null) sn.BadgeLabel.Foreground = fgBrush;
+            if (sn.SizeDot is not null) sn.SizeDot.Fill = fgBrush;
+        }
+    }
+
     private void ShowSingleHoverLabel(string? title, string? subtitle, string? accentHex)
     {
         RefreshCenterHubForInnerFold();
@@ -1714,10 +2073,17 @@ public partial class ActionRingWindow : Window
 
         if (canUseCenter)
         {
-            TooltipPill.Visibility = Visibility.Collapsed; // Strictly single label: center circle ONLY!
+            TooltipPill.Visibility = Visibility.Collapsed;
             _centerCloseGlyph!.Visibility = Visibility.Collapsed;
             _centerReadoutPanel!.Visibility = Visibility.Visible;
-            if (_centerReadoutTitle is not null) _centerReadoutTitle.Text = title;
+            if (_centerReadoutTitle is not null)
+            {
+                _centerReadoutTitle.FontSize = title.Length > 14
+                    ? Math.Max(9.6, 10.2 * _activeScale)
+                    : (title.Length > 10 ? Math.Max(10.5, 11.2 * _activeScale) : Math.Max(11.4, 12.2 * _activeScale));
+                _centerReadoutTitle.LineHeight = _centerReadoutTitle.FontSize * 1.18;
+                _centerReadoutTitle.Text = title;
+            }
             if (_centerReadoutSub is not null)
             {
                 _centerReadoutSub.Text = subtitle ?? "";
@@ -1746,12 +2112,15 @@ public partial class ActionRingWindow : Window
         if (_centerHub is null) return;
 
         bool subInsideCenter = HasInnerFoldedSubArc();
-        double targetHubSize = (subInsideCenter || !_settings.ShowCenterReadout ? 48.0 : 96.0) * _activeScale;
+        double targetHubSize = (subInsideCenter || !_settings.ShowCenterReadout ? 48.0 : 94.0) * _activeScale;
         if (Math.Abs(_centerHub.Width - targetHubSize) > 0.5)
         {
             _centerHub.Width = targetHubSize;
             _centerHub.Height = targetHubSize;
-            _centerHub.CornerRadius = new CornerRadius(targetHubSize / 2.0);
+            double cornerR = _activeStyle == WheelVisualStyle.SoftPills ? Math.Min(24.0 * _activeScale, targetHubSize / 2.0) : targetHubSize / 2.0;
+            _centerHub.CornerRadius = new CornerRadius(cornerR);
+            if (_centerOctagonBody is not null)
+                _centerOctagonBody.Data = CreateOctagonGeometry(targetHubSize / 2.0, targetHubSize / 2.0, targetHubSize * 0.5);
             Canvas.SetLeft(_centerHub, _centerX - targetHubSize / 2.0);
             Canvas.SetTop(_centerHub, _centerY - targetHubSize / 2.0);
         }
@@ -1763,127 +2132,22 @@ public partial class ActionRingWindow : Window
         }
     }
 
-    private void RefreshMainVisualStates()
+    private void TriggerAction(RingAction action, string label, Action? pulseNode = null)
     {
-        var surfCol = ParseHex(_palette.SurfaceHex, Color.FromRgb(32, 39, 52));
-        var altCol = ParseHex(_palette.AltSegmentHex, surfCol);
-        var segCol = ParseHex(_palette.SegmentAccentHex, Color.FromRgb(200, 211, 224));
-        var activeCol = ParseHex(_palette.ActiveHighlightHex, Color.FromRgb(37, 116, 245));
-
-        for (int i = 0; i < _mainNodes.Count; i++)
+        if (action.KeepWheelOpen)
         {
-            var n = _mainNodes[i];
-            bool hovered = (_currentHit.Kind == RingHitTester.HitKind.MainBubble && _currentHit.Index == i) || _openSubParentIndex == i;
-            bool isScrollLocked = n.Item.IsScrollLockSlot && _scrollZoomLocked;
-            var highlight = isScrollLocked ? Color.FromRgb(245, 158, 11) : activeCol;
-            var nodeSurf = n.IsAltIconSegment ? altCol : surfCol;
-
-            if (n.WedgeBody is not null && n.WedgeOuterTick is not null)
-            {
-                if (hovered)
-                {
-                    n.WedgeBody.Fill = new SolidColorBrush(BlendColor(nodeSurf, highlight, _palette.IsLight ? 0.22 : 0.34));
-                    n.WedgeBody.Stroke = new SolidColorBrush(highlight);
-                    n.WedgeBody.StrokeThickness = 2.2;
-                    n.WedgeOuterTick.Fill = new SolidColorBrush(highlight);
-                }
-                else
-                {
-                    n.WedgeBody.Fill = new SolidColorBrush(isScrollLocked
-                        ? Color.FromArgb(245, 78, 48, 14)
-                        : (n.IsActiveVisual ? BlendColor(nodeSurf, highlight, 0.24) : nodeSurf));
-                    n.WedgeBody.Stroke = new SolidColorBrush(n.IsActiveVisual
-                        ? highlight
-                        : (_settings.HighContrastBorders ? segCol : Color.FromArgb(90, segCol.R, segCol.G, segCol.B)));
-                    n.WedgeBody.StrokeThickness = n.IsActiveVisual || _settings.HighContrastBorders ? 1.8 : 1.0;
-                    n.WedgeOuterTick.Fill = new SolidColorBrush(n.IsActiveVisual
-                        ? highlight
-                        : (n.IsAltIconSegment
-                            ? Color.FromArgb(225, activeCol.R, activeCol.G, activeCol.B)
-                            : Color.FromArgb(185, segCol.R, segCol.G, segCol.B)));
-                }
-            }
-            else if (n.TileBorder is not null)
-            {
-                if (hovered)
-                {
-                    n.TileBorder.Background = new SolidColorBrush(BlendColor(nodeSurf, highlight, _palette.IsLight ? 0.22 : 0.34));
-                    n.TileBorder.BorderBrush = new SolidColorBrush(highlight);
-                    n.TileBorder.BorderThickness = new Thickness(2.4);
-                }
-                else
-                {
-                    n.TileBorder.Background = new SolidColorBrush(isScrollLocked
-                        ? Color.FromArgb(245, 78, 48, 14)
-                        : (n.IsActiveVisual ? BlendColor(nodeSurf, highlight, 0.24) : nodeSurf));
-                    n.TileBorder.BorderBrush = new SolidColorBrush(n.IsActiveVisual
-                        ? highlight
-                        : Color.FromArgb(_settings.HighContrastBorders ? (byte)220 : (byte)115, segCol.R, segCol.G, segCol.B));
-                    n.TileBorder.BorderThickness = new Thickness(n.IsActiveVisual || _settings.HighContrastBorders ? 2.2 : 1.3);
-                }
-            }
+            // Keep wheel open for repeatable taps (Undo, Redo, Prev/Next Page, Zoom, Pen Lock)!
+            pulseNode?.Invoke();
+            if (!_settings.ReducedMotion) StartRenderLoop();
+            ActionSelected?.Invoke(action, label);
+            return;
         }
-    }
 
-    private void RefreshSubVisualStates(List<SubArcNode> nodes, RingHitTester.HitKind kind, int openNestedParent)
-    {
-        var surfCol = ParseHex(_palette.SurfaceHex, Color.FromRgb(32, 39, 52));
-        var baseCol = ParseHex(_palette.BaseHex, Color.FromRgb(22, 27, 35));
-        var segCol = ParseHex(_palette.SegmentAccentHex, Color.FromRgb(200, 211, 224));
-        var activeCol = ParseHex(_palette.ActiveHighlightHex, Color.FromRgb(37, 116, 245));
-
-        for (int i = 0; i < nodes.Count; i++)
-        {
-            var sn = nodes[i];
-            var slotSurf = sn.Depth >= 2 ? BlendColor(baseCol, surfCol, 0.72) : surfCol;
-            bool hovered = (_currentHit.Kind == kind && _currentHit.Index == i) || openNestedParent == i;
-
-            if (sn.WedgeBody is not null && sn.WedgeOuterTick is not null)
-            {
-                if (hovered)
-                {
-                    sn.WedgeBody.Fill = new SolidColorBrush(BlendColor(slotSurf, activeCol, _palette.IsLight ? 0.24 : 0.36));
-                    sn.WedgeBody.Stroke = new SolidColorBrush(activeCol);
-                    sn.WedgeBody.StrokeThickness = 2.2;
-                    sn.WedgeOuterTick.Fill = new SolidColorBrush(activeCol);
-                }
-                else
-                {
-                    sn.WedgeBody.Fill = new SolidColorBrush(sn.IsActiveVisual ? BlendColor(slotSurf, activeCol, 0.26) : slotSurf);
-                    sn.WedgeBody.Stroke = new SolidColorBrush(sn.IsActiveVisual
-                        ? activeCol
-                        : Color.FromArgb(_settings.HighContrastBorders ? (byte)225 : (byte)115, segCol.R, segCol.G, segCol.B));
-                    sn.WedgeBody.StrokeThickness = sn.IsActiveVisual || _settings.HighContrastBorders ? 1.9 : 1.15;
-                    sn.WedgeOuterTick.Fill = new SolidColorBrush(sn.IsActiveVisual
-                        ? activeCol
-                        : (sn.Item.HasNestedSubItems
-                            ? Color.FromArgb(220, activeCol.R, activeCol.G, activeCol.B)
-                            : Color.FromArgb(165, segCol.R, segCol.G, segCol.B)));
-                }
-            }
-            else if (sn.TileBorder is not null)
-            {
-                if (hovered)
-                {
-                    sn.TileBorder.BorderBrush = new SolidColorBrush(activeCol);
-                    sn.TileBorder.BorderThickness = new Thickness(2.4);
-                    sn.TileBorder.Background = new SolidColorBrush(BlendColor(slotSurf, activeCol, _palette.IsLight ? 0.24 : 0.36));
-                }
-                else
-                {
-                    sn.TileBorder.BorderBrush = new SolidColorBrush(sn.IsActiveVisual
-                        ? activeCol
-                        : Color.FromArgb(_settings.HighContrastBorders ? (byte)225 : (byte)125, segCol.R, segCol.G, segCol.B));
-                    sn.TileBorder.BorderThickness = new Thickness(sn.IsActiveVisual || _settings.HighContrastBorders ? 2.1 : 1.3);
-                    sn.TileBorder.Background = new SolidColorBrush(sn.IsActiveVisual ? BlendColor(slotSurf, activeCol, 0.26) : slotSurf);
-                }
-            }
-        }
-    }
-
-    private void TriggerAction(RingAction action, string label)
-    {
-        HideRing($"selected:{label}");
+        // Hide immediately before Touch Keyboard or Gemini so our Topmost overlay never interferes with focus/Z-order!
+        bool immediateHide = action.Kind is RingActionKind.OpenCompactKeyboard
+            or RingActionKind.TextToolWithOptionalKeyboard
+            or RingActionKind.GeminiHomeworkHelper;
+        HideRing($"selected:{label}", immediate: immediateHide);
         ActionSelected?.Invoke(action, label);
     }
 
@@ -1956,11 +2220,28 @@ public partial class ActionRingWindow : Window
         return geo;
     }
 
-    private static DropShadowEffect CreateNeutralShadow() => new()
+    public static StreamGeometry CreateOctagonGeometry(double cx, double cy, double radius)
     {
-        BlurRadius = 10,
-        ShadowDepth = 2,
-        Opacity = 0.28,
+        var geo = new StreamGeometry();
+        using (var ctx = geo.Open())
+        {
+            for (int i = 0; i < 8; i++)
+            {
+                double a = (22.5 + i * 45.0) * Math.PI / 180.0;
+                var pt = new Point(cx + radius * Math.Cos(a), cy + radius * Math.Sin(a));
+                if (i == 0) ctx.BeginFigure(pt, isFilled: true, isClosed: true);
+                else ctx.LineTo(pt, isStroked: true, isSmoothJoin: true);
+            }
+        }
+        geo.Freeze();
+        return geo;
+    }
+
+    private static DropShadowEffect CreateSoftShadow(double blur, double depth, double opacity) => new()
+    {
+        BlurRadius = blur,
+        ShadowDepth = depth,
+        Opacity = opacity,
         Color = Colors.Black
     };
 

@@ -155,8 +155,24 @@ public sealed class StylusTriggerEngine
             if (!snap.InRange)
             {
                 bool hadPress = _hidPressActive;
+                bool cleanQuickReleaseOnLift =
+                    hadPress &&
+                    !_hidSawTipDuringPress &&
+                    !ringCurrentlyOpen &&
+                    isTargetContext &&
+                    TriggerGesture == StylusTriggerGesture.HoverShortPress &&
+                    (nowMs - _hidPressStartedMs) <= HoverShortPressMaxMs &&
+                    (nowMs - _lastTriggerOpenMs) >= PostOpenDebounceMs;
+
                 ResetHidLocked();
                 _prevTargetBtnDown = false;
+
+                if (cleanQuickReleaseOnLift)
+                {
+                    _lastTriggerOpenMs = nowMs;
+                    return new HidTriggerDecision(HidTriggerActionKind.OpenRing, 0, $"hid_hover_short_press_lift_{TriggerButton}");
+                }
+
                 return hadPress ? new HidTriggerDecision(HidTriggerActionKind.CancelHoldTimer, 0, "out_of_range")
                                 : new HidTriggerDecision(HidTriggerActionKind.None);
             }

@@ -132,6 +132,25 @@ public static class RingLayoutStore
             AppLogger.Warn($"Sanitized unsafe OpenUrlOrApp target '{action.UrlOrApp}' -> reset to safe default.");
             action.UrlOrApp = "https://gemini.google.com";
         }
+        else if (action.Kind == RingActionKind.GeminiHomeworkHelper)
+        {
+            if (string.IsNullOrWhiteSpace(action.GeminiShortcut) ||
+                !Native.KeyboardSender.TryParseShortcut(action.GeminiShortcut, out var parsed) ||
+                (parsed.Win && parsed.Key == 'R'))
+            {
+                action.GeminiShortcut = "Alt+G";
+            }
+            if (string.IsNullOrWhiteSpace(action.GeminiPrompt))
+            {
+                action.GeminiPrompt = RingAction.DefaultGeminiHomeworkPrompt;
+            }
+            else
+            {
+                action.GeminiPrompt = InputSanitizer.SanitizeLabel(action.GeminiPrompt, RingAction.DefaultGeminiHomeworkPrompt, 2000);
+            }
+            action.GeminiSaveDelayMs = Math.Clamp(action.GeminiSaveDelayMs <= 0 ? 480 : action.GeminiSaveDelayMs, 180, 2500);
+            action.GeminiFocusDelayMs = Math.Clamp(action.GeminiFocusDelayMs <= 0 ? 680 : action.GeminiFocusDelayMs, 250, 3000);
+        }
         else if (action.Kind is RingActionKind.XournalCommand or RingActionKind.TextToolWithOptionalKeyboard &&
                  !InputSanitizer.TryValidateXournalCommand(action.Command, action.Arg1, action.Arg2, out _))
         {

@@ -14,16 +14,18 @@ public static partial class InputSanitizer
 {
     private static readonly HashSet<string> AllowedXournalCommands = new(StringComparer.OrdinalIgnoreCase)
     {
-        "pen", "pen_color", "pen_size",
+        "pen", "pen_color", "pen_size", "pen_line_style", "toggle_pen_fill",
         "highlighter", "highlighter_size",
         "eraser", "eraser_mode", "eraser_size",
-        "draw_line", "draw_rect", "draw_ellipse", "draw_arrow", "draw_coords", "draw_shape_rec",
-        "setsquare", "compass",
-        "select_rect", "select_lasso", "select_object", "vertical_space", "hand",
-        "text",
-        "undo", "redo", "copy", "paste", "delete_selection",
+        "draw_line", "draw_rect", "draw_ellipse", "draw_arrow", "draw_double_arrow", "draw_spline", "draw_coords", "draw_shape_rec",
+        "setsquare", "compass", "toggle_grid_snap", "toggle_rot_snap",
+        "select_rect", "select_lasso", "select_object", "select_all", "vertical_space", "hand",
+        "text", "latex",
+        "undo", "redo", "cut", "copy", "paste", "delete_selection",
+        "save", "export_pdf", "toggle_fullscreen",
         "page_new_after", "page_new_before", "page_duplicate", "page_move_up", "page_move_down", "page_delete",
-        "toggle_sidebar", "page_bg",
+        "page_prev", "page_next", "toggle_sidebar", "page_bg",
+        "layer_new", "layer_next", "layer_prev",
         "zoom_fit", "zoom_100", "zoom_in", "zoom_out",
         "restore_viewport", "sync"
     };
@@ -195,6 +197,25 @@ public static partial class InputSanitizer
 
             case RingActionKind.OpenUrlOrApp:
                 return TryValidateLaunchTarget(action.UrlOrApp, out _, out error);
+
+            case RingActionKind.GeminiHomeworkHelper:
+                string gemShortcut = string.IsNullOrWhiteSpace(action.GeminiShortcut) ? "Alt+G" : action.GeminiShortcut.Trim();
+                if (!KeyboardSender.TryParseShortcut(gemShortcut, out var gemParsed))
+                {
+                    error = $"Invalid Gemini shortcut '{gemShortcut}'. Use format like Alt+G.";
+                    return false;
+                }
+                if (gemParsed.Win && gemParsed.Key == 'R')
+                {
+                    error = "Shortcut Win+R is blocked for safety.";
+                    return false;
+                }
+                if (string.IsNullOrWhiteSpace(action.GeminiPrompt) || action.GeminiPrompt.Length > 2000)
+                {
+                    error = "Gemini helper prompt must be between 1 and 2000 characters.";
+                    return false;
+                }
+                return true;
 
             case RingActionKind.ToggleScrollZoomLock:
             case RingActionKind.OpenCompactKeyboard:

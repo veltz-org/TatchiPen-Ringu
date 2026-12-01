@@ -44,12 +44,50 @@ public sealed class AutoUpdateService
         ".exe", ".dll", ".json", ".pdb"
     };
 
+    private static string? _cachedGhCliToken;
+    private static long _cachedGhCliTokenCheckedMs;
+
     public static string? ResolveOptionalGitHubToken()
     {
         string? tok = Environment.GetEnvironmentVariable("TATCHIPEN_GITHUB_TOKEN");
         if (string.IsNullOrWhiteSpace(tok))
             tok = Environment.GetEnvironmentVariable("GITHUB_TOKEN");
-        return string.IsNullOrWhiteSpace(tok) ? null : tok.Trim();
+        if (!string.IsNullOrWhiteSpace(tok))
+            return tok.Trim();
+
+        // Optional convenience fallback: read official GitHub CLI ('gh auth token') in memory only (never stored on disk
+        // and sent strictly to api.github.com) so signed-in private-repo owners get seamless 1-click updates!
+        long now = Environment.TickCount64;
+        if (_cachedGhCliTokenCheckedMs != 0 && (now - _cachedGhCliTokenCheckedMs) < 300_000)
+            return _cachedGhCliToken;
+
+        _cachedGhCliTokenCheckedMs = now;
+        _cachedGhCliToken = TryReadGhCliTokenInMemory();
+        return _cachedGhCliToken;
+    }
+
+    private static string? TryReadGhCliTokenInMemory()
+    {
+        try
+        {
+            var psi = new ProcessStartInfo("gh", "auth token")
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            using var proc = Process.Start(psi);
+            if (proc is null) return null;
+            string output = proc.StandardOutput.ReadToEnd().Trim();
+            if (!proc.WaitForExit(2500) || proc.ExitCode != 0) return null;
+            if (string.IsNullOrWhiteSpace(output) || output.Contains(' ') || output.Length < 12) return null;
+            return output;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private static HttpClient CreateHttpClient()
@@ -267,7 +305,8 @@ public sealed class AutoUpdateService
                     currentPid: Environment.ProcessId,
                     stagedDir: Path.GetDirectoryName(stagedExe)!,
                     installDir: installDir,
-                    backupDir: backupDir);
+                    backupDir: backupDir,
+                    targetVersion: check.LatestVersion);
 
                 progress?.Report("Applying update with automatic rollback protection...");
                 Process.Start(new ProcessStartInfo("powershell.exe",
@@ -458,11 +497,16 @@ public sealed class AutoUpdateService
         string stagedDir,
         string installDir,
         string backupDir,
-        bool relaunchAfterSwap = true)
+        bool relaunchAfterSwap = true,
+        string? targetVersion = null)
     {
         ValidateSafeScriptPath(stagedDir);
         ValidateSafeScriptPath(installDir);
         ValidateSafeScriptPath(backupDir);
+
+        string safeVersion = string.IsNullOrWhiteSpace(targetVersion)
+            ? ""
+            : new string(targetVersion.Where(c => char.IsDigit(c) || c == '.').ToArray());
 
         string relaunchFlag = relaunchAfterSwap ? "$true" : "$false";
         string ps = $$"""
@@ -471,6 +515,7 @@ public sealed class AutoUpdateService
             $stagedDir = '{{stagedDir.Replace("'", "''")}}'
             $installDir = '{{installDir.Replace("'", "''")}}'
             $backupDir = '{{backupDir.Replace("'", "''")}}'
+            $targetVer = '{{safeVersion}}'
             $relaunch = {{relaunchFlag}}
             $logDir = Join-Path $env:LOCALAPPDATA 'TatchiPenRingu\logs'
             New-Item -ItemType Directory -Path $logDir -Force | Out-Null
@@ -478,6 +523,18 @@ public sealed class AutoUpdateService
 
             function Log($msg) {
                 Add-Content -Path $logPath -Value "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') $msg"
+            }
+
+            function Copy-WithRetry($srcPattern, $dstDir) {
+                for ($attempt = 1; $attempt -le 6; $attempt++) {
+                    try {
+                        Copy-Item -Path $srcPattern -Destination $dstDir -Recurse -Force
+                        return
+                    } catch {
+                        if ($attempt -eq 6) { throw }
+                        Start-Sleep -Milliseconds (300 * $attempt)
+                    }
+                }
             }
 
             try {
@@ -489,7 +546,7 @@ public sealed class AutoUpdateService
                     }
                     if (Get-Process -Id $targetPid -ErrorAction SilentlyContinue) {
                         Stop-Process -Id $targetPid -Force -ErrorAction SilentlyContinue
-                        Start-Sleep -Milliseconds 300
+                        Start-Sleep -Milliseconds 350
                     }
                 }
 
@@ -500,13 +557,21 @@ public sealed class AutoUpdateService
                 Copy-Item -Path (Join-Path $installDir '*') -Destination $backupDir -Recurse -Force -ErrorAction SilentlyContinue
 
                 Log "Applying staged files to $installDir..."
-                Copy-Item -Path (Join-Path $stagedDir '*') -Destination $installDir -Recurse -Force
+                Copy-WithRetry (Join-Path $stagedDir '*') $installDir
 
                 $exe = Join-Path $installDir 'TatchiPenRingu.exe'
                 Log "Running post-swap healthcheck..."
                 $hc = Start-Process -FilePath $exe -ArgumentList '--healthcheck' -Wait -PassThru -WindowStyle Hidden
                 if ($hc.ExitCode -ne 0) {
                     throw "Post-swap healthcheck failed with exit code $($hc.ExitCode)"
+                }
+
+                # Keep Windows Apps & Features DisplayVersion synced cleanly after atomic in-app update
+                if (-not [string]::IsNullOrWhiteSpace($targetVer)) {
+                    $uninstKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{8D6B4A2E-5F1A-4D78-9C30-1E9A4B2F7D10}_is1'
+                    if (Test-Path $uninstKey) {
+                        Set-ItemProperty -Path $uninstKey -Name 'DisplayVersion' -Value $targetVer -ErrorAction SilentlyContinue
+                    }
                 }
 
                 Log "Healthcheck passed!"
@@ -517,7 +582,7 @@ public sealed class AutoUpdateService
             catch {
                 Log "ERROR during update: $($_.Exception.Message). Rolling back from $backupDir..."
                 try {
-                    Copy-Item -Path (Join-Path $backupDir '*') -Destination $installDir -Recurse -Force
+                    Copy-WithRetry (Join-Path $backupDir '*') $installDir
                     $exe = Join-Path $installDir 'TatchiPenRingu.exe'
                     if ($relaunch -and (Test-Path $exe)) {
                         Start-Process -FilePath $exe -ArgumentList '--minimized'

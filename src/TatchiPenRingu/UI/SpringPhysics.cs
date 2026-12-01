@@ -1,3 +1,5 @@
+using TatchiPenRingu.Models;
+
 namespace TatchiPenRingu.UI;
 
 /// <summary>
@@ -26,7 +28,7 @@ public struct Spring1D
         }
     }
 
-    public bool IsSettled(double target, double posEps = 0.002, double velEps = 0.01)
+    public bool IsSettled(double target, double posEps = 0.002, double velEps = 0.015)
         => Math.Abs(target - Value) < posEps && Math.Abs(Velocity) < velEps;
 
     public void Snap(double value)
@@ -37,8 +39,9 @@ public struct Spring1D
 }
 
 /// <summary>
-/// Pure mathematical hit-testing against immutable logical anchor coordinates so visual
-/// magnetic pull and hover scaling NEVER introduce hit-test offset or oscillation.
+/// Pure mathematical forgiving hit-testing against immutable logical coordinates so visual
+/// magnetic pull and hover scaling NEVER introduce hit-test offset, flicker, or double-highlights.
+/// Features clean center dead-zone + zero-gap sector matching across main ring and concentric sub-arcs.
 /// </summary>
 public static class RingHitTester
 {
@@ -46,6 +49,97 @@ public static class RingHitTester
 
     public readonly record struct HitResult(HitKind Kind, int Index);
 
+    /// <summary>
+    /// Forgiving radial sector + annular wedge hit-test with clean center dead-zone.
+    /// Always returns at most ONE strictly deterministic target.
+    /// </summary>
+    public static HitResult HitTestRadial(
+        double pointerX,
+        double pointerY,
+        double centerX,
+        double centerY,
+        double centerCloseRadius,
+        double mainInnerRadius,
+        double mainOuterRadius,
+        int mainCount,
+        IReadOnlyList<RingGeometry.SubArcSlot> subSlots,
+        IReadOnlyList<RingGeometry.SubArcSlot> nestedSlots,
+        double radialPad = 8.0,
+        double anglePadDeg = 2.0)
+    {
+        double dx = pointerX - centerX;
+        double dy = pointerY - centerY;
+        double r = double.Hypot(dx, dy);
+        double deg = Math.Atan2(dy, dx) * (180.0 / Math.PI);
+
+        // Priority 1: Open Level-2 nested sub-menu (exact forgiving annular wedge!)
+        int nestedHit = HitTestSubSlots(r, deg, nestedSlots, radialPad, anglePadDeg);
+        if (nestedHit >= 0) return new HitResult(HitKind.NestedSubBubble, nestedHit);
+
+        // Priority 2: Open Level-1 sub-menu (exact forgiving annular wedge!)
+        int subHit = HitTestSubSlots(r, deg, subSlots, radialPad, anglePadDeg);
+        if (subHit >= 0) return new HitResult(HitKind.SubBubble, subHit);
+
+        // Priority 3: Center close '×' hub
+        if (r <= centerCloseRadius)
+            return new HitResult(HitKind.CenterClose, -1);
+
+        // Clean Dead-Zone between center close hub and main ring inner boundary -> None (zero accidental triggers!)
+        if (r < mainInnerRadius || r > mainOuterRadius || mainCount <= 0)
+            return new HitResult(HitKind.None, -1);
+
+        // Priority 4: Zero-gap 360° angular sector matching across the main ring band
+        double sliceDeg = 360.0 / mainCount;
+        double offsetFromTop = NormalizeDeg360(deg - (-90.0 - sliceDeg * 0.5));
+        int mainIdx = (int)Math.Floor(offsetFromTop / sliceDeg) % mainCount;
+        if (mainIdx < 0) mainIdx += mainCount;
+        return new HitResult(HitKind.MainBubble, mainIdx);
+    }
+
+    private static int HitTestSubSlots(
+        double r,
+        double deg,
+        IReadOnlyList<RingGeometry.SubArcSlot> slots,
+        double radialPad,
+        double anglePadDeg)
+    {
+        if (slots.Count == 0) return -1;
+
+        int bestIdx = -1;
+        double bestAngErr = double.PositiveInfinity;
+
+        for (int i = 0; i < slots.Count; i++)
+        {
+            var s = slots[i];
+            if (r < s.InnerR - radialPad || r > s.OuterR + radialPad)
+                continue;
+
+            double halfSweep = (s.EndDeg - s.StartDeg) * 0.5 + anglePadDeg;
+            double angErr = Math.Abs(ShortestAngleDiffDeg(deg, s.CenterDeg));
+            if (angErr <= halfSweep && angErr < bestAngErr)
+            {
+                bestAngErr = angErr;
+                bestIdx = i;
+            }
+        }
+        return bestIdx;
+    }
+
+    public static double NormalizeDeg360(double deg)
+    {
+        double m = deg % 360.0;
+        return m < 0 ? m + 360.0 : m;
+    }
+
+    public static double ShortestAngleDiffDeg(double aDeg, double bDeg)
+    {
+        double diff = (aDeg - bDeg + 540.0) % 360.0 - 180.0;
+        return diff < -180.0 ? diff + 360.0 : diff;
+    }
+
+    /// <summary>
+    /// Classic circular anchor hit-tester (kept for backward compatibility &amp; unit tests).
+    /// </summary>
     public static HitResult HitTest(
         double pointerX,
         double pointerY,
@@ -59,7 +153,6 @@ public static class RingHitTester
         IReadOnlyList<(double X, double Y)>? nestedSubAnchors = null,
         double nestedSubHitRadius = 0.0)
     {
-        // Priority 1: Open Level-2 nested sub-menu anchors
         if (nestedSubAnchors is { Count: > 0 } && nestedSubHitRadius > 0)
         {
             int bestNested = -1;
@@ -78,7 +171,6 @@ public static class RingHitTester
             if (bestNested >= 0) return new HitResult(HitKind.NestedSubBubble, bestNested);
         }
 
-        // Priority 2: Open Level-1 sub-ring anchors
         int bestSub = -1;
         double bestSubDistSq = subHitRadius * subHitRadius;
         for (int i = 0; i < subAnchors.Count; i++)
@@ -94,13 +186,11 @@ public static class RingHitTester
         }
         if (bestSub >= 0) return new HitResult(HitKind.SubBubble, bestSub);
 
-        // Priority 3: Center close hub
         double cdx = pointerX - centerX;
         double cdy = pointerY - centerY;
         if ((cdx * cdx + cdy * cdy) <= centerHitRadius * centerHitRadius)
             return new HitResult(HitKind.CenterClose, -1);
 
-        // Priority 4: Main ring anchors
         int bestMain = -1;
         double bestMainDistSq = mainHitRadius * mainHitRadius;
         for (int i = 0; i < mainAnchors.Count; i++)
@@ -129,8 +219,8 @@ public static class RingHitTester
     {
         if (strength <= 0.001 || maxPullDip <= 0.001) return (0.0, 0.0);
 
-        double dx = (pointerX - anchorX) * 0.22 * strength;
-        double dy = (pointerY - anchorY) * 0.22 * strength;
+        double dx = (pointerX - anchorX) * 0.20 * strength;
+        double dy = (pointerY - anchorY) * 0.20 * strength;
         double mag = double.Hypot(dx, dy);
         if (mag > maxPullDip && mag > 1e-6)
         {

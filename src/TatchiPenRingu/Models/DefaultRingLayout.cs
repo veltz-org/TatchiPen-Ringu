@@ -2,7 +2,7 @@ namespace TatchiPenRingu.Models;
 
 public sealed record IconDefinition(string Key, string DisplayName, string PathData);
 
-public sealed record XournalActionPreset(string DisplayName, string Command, string Arg1, string SuggestedIconKey);
+public sealed record XournalActionPreset(string DisplayName, string Command, string Arg1, string SuggestedIconKey, bool DefaultKeepOpen = false);
 
 public static class IconLibrary
 {
@@ -15,25 +15,38 @@ public static class IconLibrary
         new("select", "Box Select", "M5 3a2 2 0 0 0-2 2 M19 3a2 2 0 0 1 2 2 M21 19a2 2 0 0 1-2 2 M5 21a2 2 0 0 1-2-2 M9 3h1 M9 21h1 M14 3h1 M14 21h1 M3 9v1 M21 9v1 M3 14v1 M21 14v1"),
         new("lasso", "Lasso", "M7 22a5 5 0 0 1-2-4 M3.3 14A6.8 6.8 0 0 1 2 10c0-4.4 4.5-8 10-8s10 3.6 10 8-4.5 8-10 8a12 12 0 0 1-5-1 M5 18a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z"),
         new("page", "Page Plus", "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z M14 2v4a2 2 0 0 0 2 2h4 M12 18v-6 M9 15h6"),
+        new("prev_page", "Previous Page", "M15 18l-6-6 6-6"),
+        new("next_page", "Next Page", "M9 18l6-6-6-6"),
         new("lock_open", "Unlock", "M7 11V7a5 5 0 0 1 9.9-1 M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Z"),
         new("lock_closed", "Lock", "M7 11V7a5 5 0 0 1 10 0v4 M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Z"),
         new("keyboard", "Keyboard", "M2 6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2Z M6 8h.01 M10 8h.01 M14 8h.01 M18 8h.01 M6 12h.01 M10 12h.01 M14 12h.01 M18 12h.01 M7 16h10"),
         new("clipboard", "Clipboard", "M9 2h6a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1Z M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2 M9 12h6 M9 16h4"),
         new("gemini", "Gemini AI", "M12 2C12.7 7.3 16.7 11.3 22 12C16.7 12.7 12.7 16.7 12 22C11.3 16.7 7.3 12.7 2 12C7.3 11.3 11.3 7.3 12 2Z"),
         new("text", "Text (T)", "M4 7V4h16v3 M9 20h6 M12 4v16"),
+        new("latex", "LaTeX Formula", "M4 6h14l-7 6 7 6H4"),
         new("undo", "Undo", "M3 7v6h6 M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"),
         new("redo", "Redo", "M21 7v6h-6 M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3L21 13"),
         new("line", "Line", "M4 20 20 4"),
+        new("dashed", "Dashed Line", "M3 12h4 M10 12h4 M17 12h4"),
+        new("dotted_line", "Dotted Line", "M4 12h.01 M9 12h.01 M14 12h.01 M19 12h.01"),
+        new("fill", "Shape Fill", "M12 3l8 8-7 7-8-8 7-7Z M20 15c0 2-1.5 3.5-1.5 4.5a1.5 1.5 0 0 0 3 0c0-1-1.5-2.5-1.5-4.5Z"),
         new("setsquare", "Setsquare", "M3 20h18L3 4v16Z M7 16v-4l4 4H7Z"),
         new("compass", "Compass", "M12 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z M10.5 7 5 21 M13.5 7 19 21 M7 15h10"),
         new("rect", "Rectangle", "M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z"),
         new("ellipse", "Circle", "M12 4a8 8 0 1 0 0 16 8 8 0 1 0 0-16Z"),
         new("arrow", "Arrow", "M5 19 19 5 M10 5h9v9"),
+        new("double_arrow", "Double Arrow", "M5 19 19 5 M12 5h7v7 M5 12v7h7"),
+        new("spline", "Curve / Spline", "M4 19C6 8 18 16 20 5"),
         new("coords", "Axes", "M5 3v18 M3 19h18 M3 6l2-3 2 3 M18 17l3 2-3 2"),
         new("sparkle", "Auto Shape", "M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2Z"),
+        new("snap_grid", "Grid Snap", "M4 8h16 M4 16h16 M8 4v16 M16 4v16"),
+        new("snap_angle", "Angle Snap", "M5 19h14 M5 19L15 7 M11 19a6 6 0 0 0-2-4.5"),
         new("hand", "Hand Pan", "M18 11V6a2 2 0 0 0-4 0v4 M14 10V4a2 2 0 0 0-4 0v6 M10 10.5V6a2 2 0 0 0-4 0v8 M6 14a6 6 0 0 0 12 0v-3"),
         new("space", "Vertical Space", "M12 3v18 M8 7l4-4 4 4 M8 17l4 4 4-4 M4 12h16"),
         new("sidebar", "Sidebar", "M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z M9 3v18"),
+        new("fullscreen", "Fullscreen", "M8 3H5a2 2 0 0 0-2 2v3 M21 8V5a2 2 0 0 0-2-2h-3 M3 16v3a2 2 0 0 0 2 2h3 M16 21h3a2 2 0 0 0 2-2v-3"),
+        new("save", "Save", "M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z M17 21v-8H7v8 M7 3v5h8"),
+        new("layers", "Layers", "M12 2L2 7l10 5 10-5-10-5Z M2 12l10 5 10-5 M2 17l10 5 10-5"),
         new("grid", "Grid Paper", "M3 3h18v18H3Z M9 3v18 M15 3v18 M3 9h18 M3 15h18"),
         new("lined", "Lined Paper", "M4 6h16 M4 10h16 M4 14h16 M4 18h16"),
         new("dotted", "Dotted Paper", "M6 6h.01 M12 6h.01 M18 6h.01 M6 12h.01 M12 12h.01 M18 12h.01 M6 18h.01 M12 18h.01 M18 18h.01"),
@@ -42,8 +55,10 @@ public static class IconLibrary
         new("arrow_up", "Move Up", "M12 19V5 M5 12l7-7 7 7"),
         new("arrow_down", "Move Down", "M12 5v14 M5 12l7 7 7-7"),
         new("trash", "Delete", "M3 6h18 M8 6V4h8v2 M6 6l1 14h10l1-14"),
+        new("cut", "Cut", "M6 6a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z M6 12a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z M20 4L8.5 15.5 M14.5 14.5L20 20 M8.5 8.5L12 12"),
         new("copy", "Copy", "M9 9h11v11H9Z M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"),
         new("paste", "Paste", "M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2 M9 2h6v4H9Z"),
+        new("select_all", "Select All", "M4 4h4v4H4Z M16 4h4v4h-4Z M4 16h4v4H4Z M16 16h4v4h-4Z M10 6h4 M10 18h4 M6 10v4 M18 10v4"),
         new("zoom_fit", "Zoom Fit", "M4 9V4h5 M20 9V4h-5 M4 15v5h5 M20 15v5h-5"),
         new("zoom_in", "Zoom In", "M11 4a7 7 0 1 0 0 14 7 7 0 1 0 0-14Z M20 20l-4-4 M11 8v6 M8 11h6"),
         new("zoom_out", "Zoom Out", "M11 4a7 7 0 1 0 0 14 7 7 0 1 0 0-14Z M20 20l-4-4 M8 11h6"),
@@ -77,6 +92,10 @@ public static class XournalActionCatalog
         new("Pen Size: Medium", "pen_size", "medium", "pen"),
         new("Pen Size: Thick", "pen_size", "thick", "pen"),
         new("Pen Size: Very Thick", "pen_size", "very_thick", "pen"),
+        new("Pen Line: Solid", "pen_line_style", "plain", "line"),
+        new("Pen Line: Dashed", "pen_line_style", "dash", "dashed"),
+        new("Pen Line: Dotted", "pen_line_style", "dot", "dotted_line"),
+        new("Toggle Pen Shape Fill", "toggle_pen_fill", "", "fill"),
         new("Highlighter (Yellow)", "highlighter", "0xffff00", "highlighter"),
         new("Highlighter (Green)", "highlighter", "0x00ff00", "highlighter"),
         new("Highlighter (Pink)", "highlighter", "0xff80c0", "highlighter"),
@@ -93,21 +112,33 @@ public static class XournalActionCatalog
         new("Rectangle", "draw_rect", "", "rect"),
         new("Circle / Ellipse", "draw_ellipse", "", "ellipse"),
         new("Arrow", "draw_arrow", "", "arrow"),
+        new("Double Arrow", "draw_double_arrow", "", "double_arrow"),
+        new("Curve / Spline", "draw_spline", "", "spline"),
         new("Coordinate Axes", "draw_coords", "", "coords"),
         new("Shape Recognizer", "draw_shape_rec", "", "sparkle"),
+        new("Toggle Grid Snapping", "toggle_grid_snap", "", "snap_grid", DefaultKeepOpen: true),
+        new("Toggle Rotation Snapping", "toggle_rot_snap", "", "snap_angle", DefaultKeepOpen: true),
         new("Box Select", "select_rect", "", "select"),
         new("Lasso Select", "select_lasso", "", "lasso"),
         new("Select Object", "select_object", "", "object"),
+        new("Select All", "select_all", "", "select_all"),
         new("Vertical Space", "vertical_space", "", "space"),
         new("Hand Pan", "hand", "", "hand"),
         new("Text Tool (T)", "text", "", "text"),
-        new("Undo", "undo", "", "undo"),
-        new("Redo", "redo", "", "redo"),
+        new("Insert LaTeX Equation", "latex", "", "latex"),
+        new("Undo", "undo", "", "undo", DefaultKeepOpen: true),
+        new("Redo", "redo", "", "redo", DefaultKeepOpen: true),
+        new("Cut Selection", "cut", "", "cut"),
         new("Copy", "copy", "", "copy"),
         new("Paste", "paste", "", "paste"),
-        new("Delete Selection", "delete_selection", "", "trash"),
-        new("New Page After", "page_new_after", "", "page"),
-        new("New Page Before", "page_new_before", "", "page"),
+        new("Delete Selection", "delete_selection", "", "trash", DefaultKeepOpen: true),
+        new("Save Document (Ctrl+S)", "save", "", "save"),
+        new("Export as PDF", "export_pdf", "", "save"),
+        new("Toggle Fullscreen", "toggle_fullscreen", "", "fullscreen"),
+        new("Previous Page", "page_prev", "", "prev_page", DefaultKeepOpen: true),
+        new("Next Page", "page_next", "", "next_page", DefaultKeepOpen: true),
+        new("New Page After", "page_new_after", "", "page", DefaultKeepOpen: true),
+        new("New Page Before", "page_new_before", "", "page", DefaultKeepOpen: true),
         new("Paper: Blank (Plain)", "page_bg", "plain", "blank"),
         new("Paper: Lined", "page_bg", "lined", "lined"),
         new("Paper: Ruled", "page_bg", "ruled", "lined"),
@@ -115,14 +146,17 @@ public static class XournalActionCatalog
         new("Paper: Dotted", "page_bg", "dotted", "dotted"),
         new("Paper: Isometric Dotted", "page_bg", "isodotted", "dotted"),
         new("Toggle Page Sidebar", "toggle_sidebar", "", "sidebar"),
-        new("Duplicate Page", "page_duplicate", "", "duplicate"),
-        new("Move Page Up", "page_move_up", "", "arrow_up"),
-        new("Move Page Down", "page_move_down", "", "arrow_down"),
+        new("Duplicate Page", "page_duplicate", "", "duplicate", DefaultKeepOpen: true),
+        new("Move Page Up", "page_move_up", "", "arrow_up", DefaultKeepOpen: true),
+        new("Move Page Down", "page_move_down", "", "arrow_down", DefaultKeepOpen: true),
         new("Delete Page", "page_delete", "", "trash"),
-        new("Zoom to Fit", "zoom_fit", "", "zoom_fit"),
-        new("Zoom 100%", "zoom_100", "", "zoom_fit"),
-        new("Zoom In", "zoom_in", "", "zoom_in"),
-        new("Zoom Out", "zoom_out", "", "zoom_out")
+        new("New Layer Above", "layer_new", "", "layers"),
+        new("Next Layer", "layer_next", "", "arrow_up", DefaultKeepOpen: true),
+        new("Previous Layer", "layer_prev", "", "arrow_down", DefaultKeepOpen: true),
+        new("Zoom to Fit", "zoom_fit", "", "zoom_fit", DefaultKeepOpen: true),
+        new("Zoom 100%", "zoom_100", "", "zoom_fit", DefaultKeepOpen: true),
+        new("Zoom In", "zoom_in", "", "zoom_in", DefaultKeepOpen: true),
+        new("Zoom Out", "zoom_out", "", "zoom_out", DefaultKeepOpen: true)
     ];
 }
 
@@ -134,7 +168,7 @@ public static class DefaultRingLayout
         {
             Id = "pen",
             Label = "Pen",
-            SubLabel = "Colors, Size, Highlight",
+            SubLabel = "Colors, Size, Style",
             IconKey = "pen",
             AccentHex = "#2574F5",
             ActiveMatchTool = "pen",
@@ -171,6 +205,21 @@ public static class DefaultRingLayout
                         new RingSubItem { Id = "pen_fine", Label = "Fine Pen", SizeDotDiameter = 6, ActiveMatchSize = "thin", Action = new RingAction { Command = "pen_size", Arg1 = "fine" } },
                         new RingSubItem { Id = "pen_medium", Label = "Medium Pen", SizeDotDiameter = 11, ActiveMatchSize = "medium", Action = new RingAction { Command = "pen_size", Arg1 = "medium" } },
                         new RingSubItem { Id = "pen_thick", Label = "Thick Pen", SizeDotDiameter = 17, ActiveMatchSize = "thick", Action = new RingAction { Command = "pen_size", Arg1 = "thick" } }
+                    ]
+                },
+                new RingSubItem
+                {
+                    Id = "pen_style_group",
+                    Label = "Line Style",
+                    IconKey = "dashed",
+                    AccentHex = "#2574F5",
+                    Action = new RingAction { Command = "pen_line_style", Arg1 = "plain" },
+                    SubItems =
+                    [
+                        new RingSubItem { Id = "pen_solid", Label = "Solid Line", IconKey = "line", Action = new RingAction { Command = "pen_line_style", Arg1 = "plain" } },
+                        new RingSubItem { Id = "pen_dashed", Label = "Dashed Line", IconKey = "dashed", Action = new RingAction { Command = "pen_line_style", Arg1 = "dash" } },
+                        new RingSubItem { Id = "pen_dotted", Label = "Dotted Line", IconKey = "dotted_line", Action = new RingAction { Command = "pen_line_style", Arg1 = "dot" } },
+                        new RingSubItem { Id = "pen_fill", Label = "Toggle Fill", IconKey = "fill", Action = new RingAction { Command = "toggle_pen_fill" } }
                     ]
                 },
                 new RingSubItem
@@ -225,7 +274,7 @@ public static class DefaultRingLayout
         {
             Id = "rulers_shapes",
             Label = "Rulers & Shapes",
-            SubLabel = "Rulers & Geometry",
+            SubLabel = "Rulers, Shapes, Snap",
             IconKey = "ruler",
             AccentHex = "#A78BFA",
             DirectAction = new RingAction { Command = "draw_line" },
@@ -246,8 +295,23 @@ public static class DefaultRingLayout
                         new RingSubItem { Id = "sh_rect", Label = "Rectangle", IconKey = "rect", AccentHex = "#A78BFA", Action = new RingAction { Command = "draw_rect" } },
                         new RingSubItem { Id = "sh_ellipse", Label = "Circle / Ellipse", IconKey = "ellipse", AccentHex = "#A78BFA", Action = new RingAction { Command = "draw_ellipse" } },
                         new RingSubItem { Id = "sh_arrow", Label = "Arrow", IconKey = "arrow", AccentHex = "#A78BFA", Action = new RingAction { Command = "draw_arrow" } },
+                        new RingSubItem { Id = "sh_darrow", Label = "Double Arrow", IconKey = "double_arrow", AccentHex = "#A78BFA", Action = new RingAction { Command = "draw_double_arrow" } },
+                        new RingSubItem { Id = "sh_spline", Label = "Curve / Spline", IconKey = "spline", AccentHex = "#A78BFA", Action = new RingAction { Command = "draw_spline" } },
                         new RingSubItem { Id = "sh_coords", Label = "Coordinate Axes", IconKey = "coords", AccentHex = "#A78BFA", Action = new RingAction { Command = "draw_coords" } },
                         new RingSubItem { Id = "sh_auto", Label = "Shape Recognizer", IconKey = "sparkle", AccentHex = "#A78BFA", Action = new RingAction { Command = "draw_shape_rec" } }
+                    ]
+                },
+                new RingSubItem
+                {
+                    Id = "sh_snap_group",
+                    Label = "Snapping",
+                    IconKey = "snap_grid",
+                    AccentHex = "#A78BFA",
+                    Action = new RingAction { Command = "toggle_grid_snap", KeepWheelOpen = true },
+                    SubItems =
+                    [
+                        new RingSubItem { Id = "snap_grid", Label = "Grid Snap", IconKey = "snap_grid", Action = new RingAction { Command = "toggle_grid_snap", KeepWheelOpen = true } },
+                        new RingSubItem { Id = "snap_rot", Label = "Rotation Snap", IconKey = "snap_angle", Action = new RingAction { Command = "toggle_rot_snap", KeepWheelOpen = true } }
                     ]
                 }
             ]
@@ -267,20 +331,23 @@ public static class DefaultRingLayout
                 new RingSubItem { Id = "sel_lasso", Label = "Lasso Select", IconKey = "lasso", AccentHex = "#38BDF8", ActiveMatchTool = "selectRegion", Action = new RingAction { Command = "select_lasso" } },
                 new RingSubItem { Id = "sel_obj", Label = "Select Object", IconKey = "object", AccentHex = "#38BDF8", ActiveMatchTool = "selectObject", Action = new RingAction { Command = "select_object" } },
                 new RingSubItem { Id = "sel_vspace", Label = "Vertical Space", IconKey = "space", AccentHex = "#38BDF8", ActiveMatchTool = "verticalSpace", Action = new RingAction { Command = "vertical_space" } },
-                new RingSubItem { Id = "sel_hand", Label = "Hand Pan", IconKey = "hand", AccentHex = "#38BDF8", ActiveMatchTool = "hand", Action = new RingAction { Command = "hand" } }
+                new RingSubItem { Id = "sel_hand", Label = "Hand Pan", IconKey = "hand", AccentHex = "#38BDF8", ActiveMatchTool = "hand", Action = new RingAction { Command = "hand" } },
+                new RingSubItem { Id = "sel_all", Label = "Select All", IconKey = "select_all", AccentHex = "#38BDF8", Action = new RingAction { Command = "select_all" } }
             ]
         },
         new RingMainItem
         {
             Id = "page",
-            Label = "Page & Paper",
-            SubLabel = "New, Paper, Sidebar",
+            Label = "Pages & View",
+            SubLabel = "Navigate, Paper, Save",
             IconKey = "page",
             AccentHex = "#34D399",
-            DirectAction = new RingAction { Command = "page_new_after" },
+            DirectAction = new RingAction { Command = "page_new_after", KeepWheelOpen = true },
             SubItems =
             [
-                new RingSubItem { Id = "pg_new", Label = "New Page After", IconKey = "page", AccentHex = "#34D399", Action = new RingAction { Command = "page_new_after" } },
+                new RingSubItem { Id = "pg_prev", Label = "Previous Page", IconKey = "prev_page", AccentHex = "#34D399", Action = new RingAction { Command = "page_prev", KeepWheelOpen = true } },
+                new RingSubItem { Id = "pg_next", Label = "Next Page", IconKey = "next_page", AccentHex = "#34D399", Action = new RingAction { Command = "page_next", KeepWheelOpen = true } },
+                new RingSubItem { Id = "pg_new", Label = "New Page After", IconKey = "page", AccentHex = "#34D399", Action = new RingAction { Command = "page_new_after", KeepWheelOpen = true } },
                 new RingSubItem
                 {
                     Id = "pg_style_group",
@@ -297,19 +364,21 @@ public static class DefaultRingLayout
                         new RingSubItem { Id = "pg_dotted", Label = "Dotted Paper", IconKey = "dotted", AccentHex = "#34D399", ActiveMatchPageBg = "dotted", Action = new RingAction { Command = "page_bg", Arg1 = "dotted" } }
                     ]
                 },
-                new RingSubItem { Id = "pg_sidebar", Label = "Toggle Page Sidebar", IconKey = "sidebar", AccentHex = "#34D399", Action = new RingAction { Command = "toggle_sidebar" } },
                 new RingSubItem
                 {
                     Id = "pg_manage_group",
-                    Label = "Manage Page",
-                    IconKey = "duplicate",
+                    Label = "Manage & View",
+                    IconKey = "sidebar",
                     AccentHex = "#34D399",
-                    Action = new RingAction { Command = "page_duplicate" },
+                    Action = new RingAction { Command = "toggle_sidebar" },
                     SubItems =
                     [
-                        new RingSubItem { Id = "pg_dup", Label = "Duplicate Page", IconKey = "duplicate", AccentHex = "#34D399", Action = new RingAction { Command = "page_duplicate" } },
-                        new RingSubItem { Id = "pg_up", Label = "Move Page Up", IconKey = "arrow_up", AccentHex = "#34D399", Action = new RingAction { Command = "page_move_up" } },
-                        new RingSubItem { Id = "pg_down", Label = "Move Page Down", IconKey = "arrow_down", AccentHex = "#34D399", Action = new RingAction { Command = "page_move_down" } },
+                        new RingSubItem { Id = "pg_sidebar", Label = "Toggle Sidebar", IconKey = "sidebar", AccentHex = "#34D399", Action = new RingAction { Command = "toggle_sidebar" } },
+                        new RingSubItem { Id = "pg_fullscreen", Label = "Fullscreen", IconKey = "fullscreen", AccentHex = "#34D399", Action = new RingAction { Command = "toggle_fullscreen" } },
+                        new RingSubItem { Id = "pg_save", Label = "Save (Ctrl+S)", IconKey = "save", AccentHex = "#34D399", Action = new RingAction { Command = "save" } },
+                        new RingSubItem { Id = "pg_dup", Label = "Duplicate Page", IconKey = "duplicate", AccentHex = "#34D399", Action = new RingAction { Command = "page_duplicate", KeepWheelOpen = true } },
+                        new RingSubItem { Id = "pg_up", Label = "Move Page Up", IconKey = "arrow_up", AccentHex = "#34D399", Action = new RingAction { Command = "page_move_up", KeepWheelOpen = true } },
+                        new RingSubItem { Id = "pg_down", Label = "Move Page Down", IconKey = "arrow_down", AccentHex = "#34D399", Action = new RingAction { Command = "page_move_down", KeepWheelOpen = true } },
                         new RingSubItem { Id = "pg_del", Label = "Delete Page", IconKey = "trash", AccentHex = "#F87171", Action = new RingAction { Command = "page_delete" } }
                     ]
                 }
@@ -318,30 +387,34 @@ public static class DefaultRingLayout
         new RingMainItem
         {
             Id = "scroll_lock",
-            Label = "Scroll & Zoom Lock",
-            SubLabel = "Palm Guard & Zoom",
+            Label = "Pen Lock & Zoom",
+            SubLabel = "Touch Guard & Zoom",
             IconKey = "lock_open",
             AccentHex = "#F59E0B",
             IsScrollLockSlot = true,
-            DirectAction = new RingAction { Kind = RingActionKind.ToggleScrollZoomLock },
+            DirectAction = new RingAction { Kind = RingActionKind.ToggleScrollZoomLock, KeepWheelOpen = true },
             SubItems =
             [
-                new RingSubItem { Id = "zm_fit", Label = "Zoom to Fit", IconKey = "zoom_fit", AccentHex = "#F59E0B", Action = new RingAction { Command = "zoom_fit" } },
-                new RingSubItem { Id = "zm_100", Label = "Zoom 100%", BadgeText = "100%", AccentHex = "#F59E0B", Action = new RingAction { Command = "zoom_100" } },
-                new RingSubItem { Id = "zm_in", Label = "Zoom In", IconKey = "zoom_in", AccentHex = "#F59E0B", Action = new RingAction { Command = "zoom_in" } },
-                new RingSubItem { Id = "zm_out", Label = "Zoom Out", IconKey = "zoom_out", AccentHex = "#F59E0B", Action = new RingAction { Command = "zoom_out" } }
+                new RingSubItem { Id = "zm_fit", Label = "Zoom to Fit", IconKey = "zoom_fit", AccentHex = "#F59E0B", Action = new RingAction { Command = "zoom_fit", KeepWheelOpen = true } },
+                new RingSubItem { Id = "zm_100", Label = "Zoom 100%", BadgeText = "100%", AccentHex = "#F59E0B", Action = new RingAction { Command = "zoom_100", KeepWheelOpen = true } },
+                new RingSubItem { Id = "zm_in", Label = "Zoom In", IconKey = "zoom_in", AccentHex = "#F59E0B", Action = new RingAction { Command = "zoom_in", KeepWheelOpen = true } },
+                new RingSubItem { Id = "zm_out", Label = "Zoom Out", IconKey = "zoom_out", AccentHex = "#F59E0B", Action = new RingAction { Command = "zoom_out", KeepWheelOpen = true } }
             ]
         },
         new RingMainItem
         {
             Id = "gemini",
-            Label = "Gemini",
-            SubLabel = "Google Gemini AI",
+            Label = "Gemini AI",
+            SubLabel = "Save + Ask Helper",
             IconKey = "gemini",
             AccentHex = "#6E9CFF",
             DirectAction = new RingAction
             {
-                Kind = RingActionKind.OpenUrlOrApp,
+                Kind = RingActionKind.GeminiHomeworkHelper,
+                SaveBeforeGemini = true,
+                GeminiShortcut = "Alt+G",
+                GeminiPrompt = RingAction.DefaultGeminiHomeworkPrompt,
+                GeminiAutoSend = false,
                 UrlOrApp = "https://gemini.google.com",
                 WindowMatch = "Gemini"
             }
@@ -368,7 +441,7 @@ public static class DefaultRingLayout
         {
             Id = "text",
             Label = "Text (T)",
-            SubLabel = "Type & Colors",
+            SubLabel = "Type, LaTeX, Colors",
             IconKey = "text",
             AccentHex = "#60A5FA",
             ActiveMatchTool = "text",
@@ -377,6 +450,7 @@ public static class DefaultRingLayout
             [
                 new RingSubItem { Id = "txt_kbd", Label = "Text + Compact Keyboard", IconKey = "keyboard", AccentHex = "#60A5FA", Action = new RingAction { Kind = RingActionKind.TextToolWithOptionalKeyboard, Command = "text", ForceCompactKeyboard = true } },
                 new RingSubItem { Id = "txt_only", Label = "Text Tool Only", IconKey = "text", AccentHex = "#60A5FA", Action = new RingAction { Command = "text" } },
+                new RingSubItem { Id = "txt_latex", Label = "LaTeX Formula", IconKey = "latex", AccentHex = "#60A5FA", Action = new RingAction { Command = "latex" } },
                 new RingSubItem
                 {
                     Id = "txt_color_group",
@@ -397,16 +471,17 @@ public static class DefaultRingLayout
         {
             Id = "undo",
             Label = "Undo",
-            SubLabel = "Redo, Copy, Paste",
+            SubLabel = "Redo, Cut, Copy, Paste",
             IconKey = "undo",
             AccentHex = "#FB923C",
-            DirectAction = new RingAction { Command = "undo" },
+            DirectAction = new RingAction { Command = "undo", KeepWheelOpen = true },
             SubItems =
             [
-                new RingSubItem { Id = "ed_redo", Label = "Redo", IconKey = "redo", AccentHex = "#FB923C", Action = new RingAction { Command = "redo" } },
+                new RingSubItem { Id = "ed_redo", Label = "Redo", IconKey = "redo", AccentHex = "#FB923C", Action = new RingAction { Command = "redo", KeepWheelOpen = true } },
+                new RingSubItem { Id = "ed_cut", Label = "Cut Selection", IconKey = "cut", AccentHex = "#FB923C", Action = new RingAction { Command = "cut" } },
                 new RingSubItem { Id = "ed_copy", Label = "Copy Selection", IconKey = "copy", AccentHex = "#FB923C", Action = new RingAction { Command = "copy" } },
                 new RingSubItem { Id = "ed_paste", Label = "Paste", IconKey = "paste", AccentHex = "#FB923C", Action = new RingAction { Command = "paste" } },
-                new RingSubItem { Id = "ed_del", Label = "Delete Selection", IconKey = "trash", AccentHex = "#F87171", Action = new RingAction { Command = "delete_selection" } }
+                new RingSubItem { Id = "ed_del", Label = "Delete Selection", IconKey = "trash", AccentHex = "#F87171", Action = new RingAction { Command = "delete_selection", KeepWheelOpen = true } }
             ]
         }
     ];

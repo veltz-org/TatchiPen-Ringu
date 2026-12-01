@@ -229,6 +229,15 @@ local function dispatch(cmd, arg1, arg2)
     app.changeActionState("tool-pen-size", sz)
     pcall(app.changeActionState, "tool-size", sz)
     return true
+  elseif cmd == "pen_line_style" then
+    app.changeActionState("select-tool", app.C.Tool_pen)
+    local stName = (arg1 and arg1 ~= "") and arg1 or "plain"
+    pcall(app.changeActionState, "tool-pen-line-style", stName)
+    return true
+  elseif cmd == "toggle_pen_fill" then
+    app.changeActionState("select-tool", app.C.Tool_pen)
+    toggleBooleanAction("tool-pen-fill")
+    return true
 
   elseif cmd == "highlighter" then
     app.changeActionState("select-tool", app.C.Tool_highlighter)
@@ -276,6 +285,12 @@ local function dispatch(cmd, arg1, arg2)
   elseif cmd == "draw_arrow" then
     enableDrawingType("tool-draw-arrow")
     return true
+  elseif cmd == "draw_double_arrow" then
+    enableDrawingType("tool-draw-double-arrow")
+    return true
+  elseif cmd == "draw_spline" then
+    enableDrawingType("tool-draw-spline")
+    return true
   elseif cmd == "draw_coords" then
     enableDrawingType("tool-draw-coordinate-system")
     return true
@@ -290,6 +305,12 @@ local function dispatch(cmd, arg1, arg2)
     -- Stateful boolean action in Xournal++ 1.3.8 (ActionProperties<Action::COMPASS>)
     toggleBooleanAction("compass")
     return true
+  elseif cmd == "toggle_grid_snap" then
+    toggleBooleanAction("grid-snapping")
+    return true
+  elseif cmd == "toggle_rot_snap" then
+    toggleBooleanAction("rotation-snapping")
+    return true
 
   elseif cmd == "select_rect" then
     app.changeActionState("select-tool", app.C.Tool_selectRect)
@@ -299,6 +320,9 @@ local function dispatch(cmd, arg1, arg2)
     return true
   elseif cmd == "select_object" then
     app.changeActionState("select-tool", app.C.Tool_selectObject)
+    return true
+  elseif cmd == "select_all" then
+    app.activateAction("select-all")
     return true
   elseif cmd == "vertical_space" then
     app.changeActionState("select-tool", app.C.Tool_verticalSpace)
@@ -314,12 +338,18 @@ local function dispatch(cmd, arg1, arg2)
       if col then applyColor("text", col) end
     end
     return true
+  elseif cmd == "latex" then
+    app.activateAction("tex")
+    return true
 
   elseif cmd == "undo" then
     app.activateAction("undo")
     return true
   elseif cmd == "redo" then
     app.activateAction("redo")
+    return true
+  elseif cmd == "cut" then
+    app.activateAction("cut")
     return true
   elseif cmd == "copy" then
     app.activateAction("copy")
@@ -330,7 +360,22 @@ local function dispatch(cmd, arg1, arg2)
   elseif cmd == "delete_selection" then
     app.activateAction("delete")
     return true
+  elseif cmd == "save" then
+    app.activateAction("save")
+    return true
+  elseif cmd == "export_pdf" then
+    app.activateAction("export-as-pdf")
+    return true
+  elseif cmd == "toggle_fullscreen" then
+    toggleBooleanAction("fullscreen")
+    return true
 
+  elseif cmd == "page_prev" then
+    app.activateAction("goto-previous")
+    return true
+  elseif cmd == "page_next" then
+    app.activateAction("goto-next")
+    return true
   elseif cmd == "page_new_after" then
     app.activateAction("new-page-after")
     return true
@@ -348,6 +393,15 @@ local function dispatch(cmd, arg1, arg2)
     return true
   elseif cmd == "page_delete" then
     app.activateAction("delete-page")
+    return true
+  elseif cmd == "layer_new" then
+    app.activateAction("layer-new-above-current")
+    return true
+  elseif cmd == "layer_next" then
+    app.activateAction("layer-goto-next")
+    return true
+  elseif cmd == "layer_prev" then
+    app.activateAction("layer-goto-previous")
     return true
   elseif cmd == "toggle_sidebar" then
     toggleBooleanAction("show-sidebar")

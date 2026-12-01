@@ -11,11 +11,15 @@ public enum RingActionKind
     OpenCompactKeyboard,
     OpenClipboardHistory,
     TextToolWithOptionalKeyboard,
-    OpenUrlOrApp
+    OpenUrlOrApp,
+    GeminiHomeworkHelper
 }
 
 public sealed class RingAction
 {
+    public const string DefaultGeminiHomeworkPrompt =
+        "Sync my latest Xournal++ files from Google Drive to the right place, look at what I wrote, tell me if I did it right or wrong, and explain step-by-step how to solve or finish it.";
+
     public RingActionKind Kind { get; set; } = RingActionKind.XournalCommand;
     public string Command { get; set; } = "";
     public string Arg1 { get; set; } = "";
@@ -24,6 +28,15 @@ public sealed class RingAction
     public string UrlOrApp { get; set; } = "";
     public string WindowMatch { get; set; } = "";
     public bool ForceCompactKeyboard { get; set; }
+    public bool KeepWheelOpen { get; set; }
+
+    // Smart Gemini AI Homework Helper fields (editable per button in Ring Editor)
+    public bool SaveBeforeGemini { get; set; } = true;
+    public string GeminiShortcut { get; set; } = "Alt+G";
+    public string GeminiPrompt { get; set; } = DefaultGeminiHomeworkPrompt;
+    public bool GeminiAutoSend { get; set; } = false;
+    public int GeminiSaveDelayMs { get; set; } = 480;
+    public int GeminiFocusDelayMs { get; set; } = 680;
 
     public RingAction Clone() => new()
     {
@@ -34,7 +47,14 @@ public sealed class RingAction
         Shortcut = Shortcut,
         UrlOrApp = UrlOrApp,
         WindowMatch = WindowMatch,
-        ForceCompactKeyboard = ForceCompactKeyboard
+        ForceCompactKeyboard = ForceCompactKeyboard,
+        KeepWheelOpen = KeepWheelOpen,
+        SaveBeforeGemini = SaveBeforeGemini,
+        GeminiShortcut = GeminiShortcut,
+        GeminiPrompt = GeminiPrompt,
+        GeminiAutoSend = GeminiAutoSend,
+        GeminiSaveDelayMs = GeminiSaveDelayMs,
+        GeminiFocusDelayMs = GeminiFocusDelayMs
     };
 }
 
