@@ -20,13 +20,18 @@ public sealed record UpdateCheckResult(
     string? ChecksumUrl,
     string? ReleaseNotes,
     string? ReleasePageUrl,
-    string Message);
+    string Message,
+    string? DownloadFileName = null,
+    string? InstallerFileName = null,
+    bool RequiresPrivateAuth = false);
 
 public sealed record UpdateApplyResult(bool Success, string Message, bool RequiresRestart);
 
 /// <summary>
-/// Hardened GitHub Releases auto-updater for TatchiPen Ringu (thatonefishh/TatchiPen-Ringu):
+/// Hardened GitHub Releases auto-updater for TatchiPen Ringu (veltz-org/TatchiPen-Ringu):
 /// - Strictly enforces HTTPS + pinned GitHub host allowlist across ALL redirects.
+/// - Supports private GitHub repositories cleanly via an optional read-only TATCHIPEN_GITHUB_TOKEN
+///   environment variable (Bearer token is sent ONLY to api.github.com and NEVER forwarded on CDN redirects).
 /// - Requires mandatory SHA-256 checksum verification before extracting or launching anything.
 /// - Protects ZIP extraction against Zip-Slip path traversal and unexpected file types.
 /// - Validates PE header + pre/post-swap --healthcheck with isolated staging directories and automatic rollback.
@@ -39,6 +44,14 @@ public sealed class AutoUpdateService
         ".exe", ".dll", ".json", ".pdb"
     };
 
+    public static string? ResolveOptionalGitHubToken()
+    {
+        string? tok = Environment.GetEnvironmentVariable("TATCHIPEN_GITHUB_TOKEN");
+        if (string.IsNullOrWhiteSpace(tok))
+            tok = Environment.GetEnvironmentVariable("GITHUB_TOKEN");
+        return string.IsNullOrWhiteSpace(tok) ? null : tok.Trim();
+    }
+
     private static HttpClient CreateHttpClient()
     {
         var handler = new HttpClientHandler
@@ -48,18 +61,29 @@ public sealed class AutoUpdateService
         };
         var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(25) };
         client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue(AppPaths.AppInternalName, AppPaths.CurrentVersion));
-        client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         return client;
     }
 
     public async Task<UpdateCheckResult> CheckForUpdatesAsync(CancellationToken ct = default)
     {
         string apiUrl = $"https://api.github.com/repos/{AppPaths.GitHubOwner}/{AppPaths.GitHubRepo}/releases/latest";
+        bool hasToken = !string.IsNullOrWhiteSpace(ResolveOptionalGitHubToken());
         try
         {
-            using var resp = await SendVerifiedHttpsGetAsync(apiUrl, HttpCompletionOption.ResponseContentRead, ct).ConfigureAwait(false);
+            using var resp = await SendVerifiedHttpsGetAsync(apiUrl, HttpCompletionOption.ResponseContentRead, isBinaryAsset: false, ct).ConfigureAwait(false);
             if (!resp.IsSuccessStatusCode)
             {
+                if (resp.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+                {
+                    string privMsg = hasToken
+                        ? $"Could not access private repo {AppPaths.GitHubOwner}/{AppPaths.GitHubRepo} (HTTP {(int)resp.StatusCode}). Verify your TATCHIPEN_GITHUB_TOKEN has read-only Contents/Releases permission."
+                        : $"{AppPaths.GitHubOwner}/{AppPaths.GitHubRepo} is a private repository. Click 'Open Releases Page' to download while signed into GitHub, or set a read-only TATCHIPEN_GITHUB_TOKEN environment variable for automatic in-app checks.";
+                    return new UpdateCheckResult(
+                        false, false, AppPaths.CurrentVersion, AppPaths.CurrentVersion,
+                        null, null, null, null, $"{AppPaths.GitHubRepoUrl}/releases",
+                        privMsg, RequiresPrivateAuth: true);
+                }
+
                 return new UpdateCheckResult(
                     false, false, AppPaths.CurrentVersion, AppPaths.CurrentVersion,
                     null, null, null, null, $"{AppPaths.GitHubRepoUrl}/releases",
@@ -67,7 +91,7 @@ public sealed class AutoUpdateService
             }
 
             var json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-            return ParseGitHubReleaseJson(json, AppPaths.CurrentVersion);
+            return ParseGitHubReleaseJson(json, AppPaths.CurrentVersion, preferApiAssetUrls: hasToken);
         }
         catch (Exception ex)
         {
@@ -79,7 +103,7 @@ public sealed class AutoUpdateService
         }
     }
 
-    public static UpdateCheckResult ParseGitHubReleaseJson(string json, string currentVersion)
+    public static UpdateCheckResult ParseGitHubReleaseJson(string json, string currentVersion, bool preferApiAssetUrls = false)
     {
         using var doc = JsonDocument.Parse(json);
         var root = doc.RootElement;
@@ -92,30 +116,38 @@ public sealed class AutoUpdateService
             htmlUrl = $"{AppPaths.GitHubRepoUrl}/releases";
 
         string? zipUrl = null;
+        string? zipName = null;
         string? setupUrl = null;
+        string? setupName = null;
         string? shaUrl = null;
         if (root.TryGetProperty("assets", out var assetsEl) && assetsEl.ValueKind == JsonValueKind.Array)
         {
             foreach (var asset in assetsEl.EnumerateArray())
             {
                 var name = asset.TryGetProperty("name", out var nEl) ? (nEl.GetString() ?? "") : "";
-                var dl = asset.TryGetProperty("browser_download_url", out var dEl) ? dEl.GetString() : null;
+                var apiAssetUrl = asset.TryGetProperty("url", out var aEl) ? aEl.GetString() : null;
+                var browserUrl = asset.TryGetProperty("browser_download_url", out var dEl) ? dEl.GetString() : null;
+                var chosenUrl = preferApiAssetUrls && InputSanitizer.TryValidateTrustedGitHubHttpsUrl(apiAssetUrl, out _)
+                    ? apiAssetUrl
+                    : browserUrl;
 
                 // Strictly reject non-HTTPS or non-GitHub asset URLs!
-                if (!InputSanitizer.TryValidateTrustedGitHubHttpsUrl(dl, out _))
+                if (!InputSanitizer.TryValidateTrustedGitHubHttpsUrl(chosenUrl, out _))
                     continue;
 
                 if (name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && name.Contains("TatchiPenRingu", StringComparison.OrdinalIgnoreCase))
                 {
-                    zipUrl = dl;
+                    zipUrl = chosenUrl;
+                    zipName = name;
                 }
                 else if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && name.Contains("Setup", StringComparison.OrdinalIgnoreCase))
                 {
-                    setupUrl = dl;
+                    setupUrl = chosenUrl;
+                    setupName = name;
                 }
                 else if (name.Contains("sha256", StringComparison.OrdinalIgnoreCase))
                 {
-                    shaUrl = dl;
+                    shaUrl = chosenUrl;
                 }
             }
         }
@@ -125,7 +157,7 @@ public sealed class AutoUpdateService
             ? $"Update v{latest} is available (installed: v{currentVersion})."
             : $"{AppPaths.AppDisplayName} v{currentVersion} is up to date.";
 
-        return new UpdateCheckResult(true, isNewer, currentVersion, latest, zipUrl, setupUrl, shaUrl, notes, htmlUrl, msg);
+        return new UpdateCheckResult(true, isNewer, currentVersion, latest, zipUrl, setupUrl, shaUrl, notes, htmlUrl, msg, zipName, setupName);
     }
 
     public static bool IsNewerVersion(string candidate, string current)
@@ -173,7 +205,7 @@ public sealed class AutoUpdateService
 
             progress?.Report("Downloading SHA-256 checksum manifest...");
             string manifestContent;
-            using (var shaResp = await SendVerifiedHttpsGetAsync(check.ChecksumUrl!, HttpCompletionOption.ResponseContentRead, ct).ConfigureAwait(false))
+            using (var shaResp = await SendVerifiedHttpsGetAsync(check.ChecksumUrl!, HttpCompletionOption.ResponseContentRead, isBinaryAsset: true, ct).ConfigureAwait(false))
             {
                 shaResp.EnsureSuccessStatusCode();
                 manifestContent = await shaResp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
@@ -183,12 +215,15 @@ public sealed class AutoUpdateService
             if (InputSanitizer.TryValidateTrustedGitHubHttpsUrl(check.DownloadUrl, out var zipUri))
             {
                 string stagingDir = Path.Combine(runDir, "staging");
-                string zipName = InputSanitizer.SanitizeFileName(Path.GetFileName(zipUri!.LocalPath), "update.zip");
+                string rawZipName = !string.IsNullOrWhiteSpace(check.DownloadFileName)
+                    ? check.DownloadFileName
+                    : Path.GetFileName(zipUri!.LocalPath);
+                string zipName = InputSanitizer.SanitizeFileName(rawZipName, "update.zip");
                 string zipPath = Path.Combine(runDir, zipName);
                 Directory.CreateDirectory(stagingDir);
 
                 progress?.Report($"Downloading {AppPaths.AppDisplayName} v{check.LatestVersion} over HTTPS...");
-                using (var resp = await SendVerifiedHttpsGetAsync(check.DownloadUrl!, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false))
+                using (var resp = await SendVerifiedHttpsGetAsync(check.DownloadUrl!, HttpCompletionOption.ResponseHeadersRead, isBinaryAsset: true, ct).ConfigureAwait(false))
                 {
                     resp.EnsureSuccessStatusCode();
                     await using var src = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
@@ -253,10 +288,13 @@ public sealed class AutoUpdateService
                 return new UpdateApplyResult(false, "Installer URL failed trusted GitHub HTTPS validation.", false);
             }
 
-            string installerName = InputSanitizer.SanitizeFileName(Path.GetFileName(setupUri!.LocalPath), "TatchiPenRingu-Setup.exe");
+            string rawInstallerName = !string.IsNullOrWhiteSpace(check.InstallerFileName)
+                ? check.InstallerFileName
+                : Path.GetFileName(setupUri!.LocalPath);
+            string installerName = InputSanitizer.SanitizeFileName(rawInstallerName, "TatchiPenRingu-Setup.exe");
             string installerPath = Path.Combine(runDir, installerName);
             progress?.Report($"Downloading installer {installerName} over HTTPS...");
-            using (var resp = await SendVerifiedHttpsGetAsync(check.InstallerUrl!, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false))
+            using (var resp = await SendVerifiedHttpsGetAsync(check.InstallerUrl!, HttpCompletionOption.ResponseHeadersRead, isBinaryAsset: true, ct).ConfigureAwait(false))
             {
                 resp.EnsureSuccessStatusCode();
                 await using var src = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
@@ -285,22 +323,34 @@ public sealed class AutoUpdateService
         }
     }
 
-    private static async Task<HttpResponseMessage> SendVerifiedHttpsGetAsync(string url, HttpCompletionOption completion, CancellationToken ct)
+    private static async Task<HttpResponseMessage> SendVerifiedHttpsGetAsync(string url, HttpCompletionOption completion, bool isBinaryAsset, CancellationToken ct)
     {
+        string? token = ResolveOptionalGitHubToken();
         string currentUrl = url;
         for (int hop = 0; hop < 6; hop++)
         {
             if (!InputSanitizer.TryValidateTrustedGitHubHttpsUrl(currentUrl, out var validatedUri))
                 throw new InvalidOperationException($"Blocked untrusted or non-HTTPS update URL: {currentUrl}");
 
-            var resp = await Http.GetAsync(validatedUri, completion, ct).ConfigureAwait(false);
+            using var req = new HttpRequestMessage(HttpMethod.Get, validatedUri);
+            bool isGitHubApi = validatedUri!.Host.Equals("api.github.com", StringComparison.OrdinalIgnoreCase);
+            req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(
+                isGitHubApi && isBinaryAsset ? "application/octet-stream" : "application/vnd.github+json"));
+
+            // Security: send optional Bearer token ONLY to api.github.com, NEVER to redirected S3/CDN download URLs
+            if (isGitHubApi && !string.IsNullOrWhiteSpace(token))
+            {
+                req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            }
+
+            var resp = await Http.SendAsync(req, completion, ct).ConfigureAwait(false);
             if (resp.StatusCode is HttpStatusCode.MovedPermanently or HttpStatusCode.Found or HttpStatusCode.SeeOther or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect)
             {
                 var nextLoc = resp.Headers.Location;
                 resp.Dispose();
                 if (nextLoc is null)
                     throw new InvalidOperationException("Redirect response missing Location header.");
-                var resolved = nextLoc.IsAbsoluteUri ? nextLoc : new Uri(validatedUri!, nextLoc);
+                var resolved = nextLoc.IsAbsoluteUri ? nextLoc : new Uri(validatedUri, nextLoc);
                 currentUrl = resolved.AbsoluteUri;
                 continue;
             }

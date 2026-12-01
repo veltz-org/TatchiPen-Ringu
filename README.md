@@ -2,54 +2,55 @@
 
 > **Note:** **TatchiPen Ringu was made with AI.**
 
-A lightweight, native Windows 11 **Stylus Action Ring** inspired by the **Logitech MX Master 4 Actions Ring**—built specifically for smooth, distraction-free stylus note-taking in **Xournal++** (and optionally any Windows app) on pen-enabled Windows 11 laptops and 2-in-1 tablets with MPP 2.0 / Windows Ink styluses.
+An original, lightweight, native Windows 11 **strictly stylus-only radial tool wheel** designed for smooth, distraction-free note-taking in **Xournal++** (and optionally any Windows app) on pen-enabled Windows 11 laptops and 2-in-1 tablets.
 
-## Highlights (v1.3.0)
+## Highlights (v1.4.0)
 
-- **Standard Windows 11 Setup Wizard & Self-Contained Bundle:**
-  - Packaged with **Inno Setup 6** as a full self-contained `.exe` installation wizard—bundles everything needed to run out of the box on Windows 11 x64 with **zero runtime prerequisites** and no Administrator prompt required.
-  - Standard Windows wizard lets you choose the **install location**, **Start Menu folder**, optional **Desktop shortcut**, and optional **Run on Windows startup** toggle, and registers a clean **Apps & Features** uninstaller that removes the app, shortcuts, and startup entry completely.
-  - Custom multi-resolution transparent app icon (`16×16` through `256×256`) applied consistently to the executable, taskbar, Settings window, system tray, shortcuts, and installer/uninstaller.
-- **First Barrel Button Trigger at Exact Hovering Pen Position:**
-  - Uses your stylus's **first (front/lower) barrel button (`0x44`)** via Windows **HID Raw Input (`WM_INPUT` + `RIDEV_INPUTSINK`)**, decoding exact absolute **X/Y hover axes** directly from the digitizer with automatic 4-orientation display-rotation mapping (`0°`, `90°`, `180°`, `270°`)—so the ring opens **centered right at your pen tip even while hovering**, leaving your back button free as the eraser.
-  - Built-in **Live Stylus Button Tester & Trigger Rework** tab in Settings displays live HID digitizer pills (`0x32`, `0x42`, `0x44`, `0x5A`, `0x45`, `0x3C`), exact live pen-tip hover coordinates, Windows Ink (`WM_POINTER` / `GetPointerPenInfo` flags, pressure, tilt), **1-click Auto-Detect First Button**, and full button/gesture customization.
-- **100% Working Xournal++ Actions, Lock, and Text + Compact Keyboard:**
-  - Tap-on-release pointer capture guarantees zero stray strokes leak to Xournal++ underneath and ensures stylus lift completes before dispatching Xournal++ commands, Clipboard (`Win + V`), or Compact Keyboard.
-  - Verified against Xournal++ 1.3.8's `ActionDatabase`: every Pen/Highlighter color & size, Eraser mode & size, Setsquare, Compass, Straight Line, Shapes, Select modes, Page/Paper styles (`plain`, `lined`, `ruled`, `graph`, `dotted`, `isodotted`, Sidebar, Page Reorder), Undo/Redo, and Zoom (`Zoom Fit`, `100%`, `In`, `Out`) works reliably with automatic bridge retry.
-  - **Scroll & Zoom Palm Guard (Works Out-of-the-Box Without Admin):** Instantly blocks mouse/trackpad scroll and anchors Xournal++'s exact Zoom & Page via `TatchiPenRinguBridge` + HID touch detection to auto-revert accidental finger pinch-zooms/page jumps—plus optional 1-time standard UAC setup for full driver-level finger-touch mute (keeping your stylus 100% active).
-  - **Text (`T`) + Floating Compact Touch Keyboard:** Reliably switches Xournal++ to the Text tool and opens the native Windows 11 Touch Keyboard directly in floating Compact mode—detecting whether it is already open so it never accidentally toggles closed.
-  - **Dedicated Google Gemini Slice:** Focuses an open Gemini app/window, launches the installed Gemini desktop app, or falls back to `https://gemini.google.com`—fully editable in the Ring Editor.
-- **Security, Privacy & Safety Hardening:**
-  - **Zero Keystroke Logging:** Never logs or stores unrelated keystrokes or inputs; uses OS `RegisterHotKey` for `Ctrl+Alt+Space` (no always-on global keyboard hook).
-  - **Least Privilege:** Runs as a standard unprivileged user (`asInvoker`) with zero Admin prompts on Windows startup.
-  - **Input Validation & Sanitization:** Strictly validates all Ring Editor URLs, desktop `.exe`/`.lnk` paths, shortcuts, and Xournal++ commands (blocking `javascript:`, `file://`, shell metacharacters, and script/command interpreters).
-  - **Verified HTTPS Auto-Updater:** Enforces HTTPS + GitHub host pinning across all redirects, mandatory SHA-256 checksum verification, Zip-Slip path-traversal protection, PE header & `--healthcheck` validation, and automatic backup/rollback.
-- **Dark Frosted-Glass UI Everywhere & 60fps+ Physics:**
-  - Reworked dark frosted-glass radial ring, 3-tier smart edge/corner sub-menu engine (outer-flank wings near edges, concentric inner ring around `×` in tight corners), custom dark Fluent Settings/Editor/Tester window, and custom dark Fluent system tray menu.
-  - Snappy 60fps+ elastic spring open/close, smooth hover scaling with subtle magnetic pull toward your stylus tip (**no neon glow, no trails/beams**), and fluid sub-menu fan-out & collapse animations.
+- **Strictly Stylus / Pen-Only Radial Wheel (`PT_PEN` Only):**
+  - Responds exclusively to native **Windows Ink `PT_PEN` & HID Pen Digitizer (`UsagePage 0x0D, Usage 0x02`)** input.
+  - Mouse clicks, mouse hover, and finger/palm touchscreen taps **never** trigger, highlight, select, or accidentally dismiss the radial wheel.
+  - Decodes exact absolute stylus hover **X/Y coordinates** directly from the digitizer across all 4 display orientations (`0°`, `90°`, `180°`, `270°`), opening centered right at your hovering pen tip while keeping both the main wheel and all nested sub-menus strictly inside the screen edges.
+- **Original Machined Identity & Wheel Visual Customizations:**
+  - Built with its own distinct visual design: deep matte-charcoal beveled dial, precision-cut **Segmented Arcs** with brushed-silver outer accents and electric-blue active bands, and a high-contrast central live tool readout hub (**zero neon glow, zero trails/beams**).
+  - Dedicated **Wheel Style** customization studio in Settings with live miniature preview, built-in **Icon Style** preset (matching the app icon), plus **Obsidian Graphite**, **Nordic Slate**, **High-Contrast Daylight**, and **Custom Colors** (Base, Segment Accent, Active Highlight), 3 Segment Styles (`Segmented Arcs`, `Squircle Tiles`, `Minimal Open`), Size/Opacity/Motion sliders, and high-contrast accessibility options.
+- **Compact Floating Touch Keyboard on Text (`T`) — Never Docked:**
+  - Selecting **Text (`T`)** switches Xournal++ to the Text tool and forces the Windows 11 Touch Keyboard strictly into **Floating Compact mode**, automatically detecting and resetting any full-width docked state so your writing canvas never shifts or resizes.
+- **100% Working Xournal++ Actions & Zero-Admin Palm Guard:**
+  - Verified against Xournal++ 1.3.8: Pen/Highlighter colors & sizes, Eraser modes & sizes, Setsquare, Compass, Straight Line, Shapes, Select tools, Page/Paper styles (`plain`, `lined`, `ruled`, `graph`, `dotted`, `isodotted`, Sidebar, Page Reorder), Undo/Redo, Zoom (`Fit`, `100%`, `In`, `Out`), Clipboard (`Win + V`), and an editable **Google Gemini** slice.
+  - **Zero-Admin Scroll & Zoom Lock** blocks accidental wheel/trackpad scroll and anchors Xournal++'s zoom & page to auto-revert accidental finger pinch-zooms/page jumps—plus optional 1-time UAC setup for hardware finger-touch mute (keeping your stylus 100% active).
+- **Standard Self-Contained Windows 11 Setup Wizard & Clean Uninstaller:**
+  - Packaged with **Inno Setup 6** bundling the complete self-contained `.NET 10` Windows x64 runtime—runs out of the box with zero runtime prerequisites and no Administrator prompt.
+  - Standard Windows wizard for License agreement, install folder, Start Menu folder, optional Desktop shortcut, optional Run on Startup toggle, and a clean **Apps & Features** uninstaller.
+- **Privacy, Security & Google Drive Safety:**
+  - **100% Local-Only:** Zero telemetry, zero analytics, and **zero keystroke logging** (uses OS `RegisterHotKey`—no always-on global keyboard hook).
+  - Strict `InputSanitizer` validation on all editable Ring Editor actions, deterministic path-stripped binaries, and Google Drive sync-safe `.gitignore` + `Directory.Build.props`.
 
-## Installation
+## Installation & Private-Repository Updates
 
-1. Download **`TatchiPenRingu-Setup-v1.3.0.exe`** from [GitHub Releases](https://github.com/thatonefishh/TatchiPen-Ringu/releases/latest).
-2. Run the Windows Setup wizard—choose your preferred install folder, Start Menu/Desktop shortcuts, and whether to start automatically with Windows (no Administrator prompt or extra runtime required).
-3. Launch **TatchiPen Ringu**—it lives cleanly in your Windows 11 system tray and configures the Xournal++ bridge automatically (with a safe timestamped backup).
-4. To uninstall cleanly at any time, open **Windows Settings → Apps → Installed apps → TatchiPen Ringu → Uninstall** (removes the app, shortcuts, and startup entry cleanly).
+This repository is hosted privately at **`https://github.com/veltz-org/TatchiPen-Ringu`**.
+
+1. Sign in to GitHub with an authorized `veltz-org` account and download **`TatchiPenRingu-Setup-v1.4.0.exe`** from [GitHub Releases](https://github.com/veltz-org/TatchiPen-Ringu/releases/latest).
+2. Run the Windows Setup wizard—choose your install folder, Start Menu/Desktop shortcuts, and startup preference (no `.NET` install or Administrator prompt required).
+3. **Optional Automatic In-App Updates (Private Repo):** Because `veltz-org/TatchiPen-Ringu` is private, unauthenticated update checks guide you directly to the Releases page. To enable verified HTTPS + SHA-256 in-app update downloads, set a read-only GitHub Personal Access Token (Contents/Releases read permission) in your Windows user environment variable **`TATCHIPEN_GITHUB_TOKEN`**. Tokens are read only from memory/environment, sent exclusively to `api.github.com`, and never stored in config files or forwarded to download CDNs.
+4. To uninstall cleanly at any time, open **Windows Settings → Apps → Installed apps → TatchiPen Ringu → Uninstall**.
 
 ## Building From Source
 
 ```powershell
-# Run automated tests
+# Run automated test suite
 dotnet run --project src/TatchiPenRingu.Tests/TatchiPenRingu.Tests.csproj -c Release
 
 # Rebuild multi-size transparent .ico/.png from a custom image (optional)
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-icon.ps1 -SourcePath path\to\icon.png
 
 # Build self-contained Windows Setup Wizard (.exe) + portable ZIP + SHA-256 checksums
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-release.ps1 -Version 1.3.0
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-release.ps1 -Version 1.4.0
 ```
 
-*(The repository includes Google Drive sync-safe `.gitignore` and `Directory.Build.props` rules so hidden Drive temp folders such as `.tmp.drivedownload`, `.tmp.driveupload`, and `desktop.ini` never interfere with builds or Git.)*
+## Policies, License & Attribution
 
-## Attribution
-
-**TatchiPen Ringu was made with AI.**
+- **AI Attribution:** **TatchiPen Ringu was made with AI.**
+- **License & Warranty Disclaimer:** Licensed under the **[Apache License, Version 2.0](LICENSE)** (`Copyright © 2026 veltz-org`). Distributed strictly on an **"AS IS"** basis, without warranties or conditions of any kind and without liability. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+- **Privacy Policy:** [PRIVACY.md](PRIVACY.md) — 100% local-only operation, zero telemetry, zero keystroke logging.
+- **Security Policy:** [SECURITY.md](SECURITY.md) — security architecture & vulnerability reporting.
+- **Contributing:** [CONTRIBUTING.md](CONTRIBUTING.md) — build rules & contribution guidelines.

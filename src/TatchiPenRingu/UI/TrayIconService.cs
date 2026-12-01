@@ -7,7 +7,7 @@ using TatchiPenRingu.Native;
 namespace TatchiPenRingu.UI;
 
 /// <summary>
-/// Sleek dark frosted-glass tray icon and custom dark Fluent context menu matching TatchiPen Ringu's radial ring.
+/// Matte-charcoal &amp; electric-blue system tray icon and accessible context menu matching TatchiPen Ringu's signature Icon Style.
 /// </summary>
 public sealed class TrayIconService : IDisposable
 {
@@ -34,36 +34,36 @@ public sealed class TrayIconService : IDisposable
         var menu = new ContextMenuStrip
         {
             Renderer = new DarkTrayMenuRenderer(),
-            BackColor = Color.FromArgb(18, 23, 33),
-            ForeColor = Color.FromArgb(241, 245, 249),
-            Font = new Font("Segoe UI", 9.5f, FontStyle.Regular),
+            BackColor = Color.FromArgb(20, 25, 34),
+            ForeColor = Color.FromArgb(244, 247, 252),
+            Font = new Font("Segoe UI", 10f, FontStyle.Regular),
             ShowImageMargin = false,
-            Padding = new Padding(4, 6, 4, 6)
+            Padding = new Padding(6, 7, 6, 7)
         };
 
         var titleHeader = new ToolStripMenuItem($"{AppPaths.AppDisplayName}  v{AppPaths.CurrentVersion}")
         {
             Enabled = false,
-            ForeColor = Color.FromArgb(94, 234, 212),
-            Font = new Font("Segoe UI", 9f, FontStyle.Bold)
+            ForeColor = Color.FromArgb(88, 178, 255),
+            Font = new Font("Segoe UI", 9.5f, FontStyle.Bold)
         };
         menu.Items.Add(titleHeader);
         menu.Items.Add(new ToolStripSeparator());
 
-        menu.Items.Add(MakeItem("Open Settings & Overview", () => OpenSettingsRequested?.Invoke()));
-        menu.Items.Add(MakeItem("Live Stylus Tester & Trigger...", () => OpenTesterRequested?.Invoke()));
-        menu.Items.Add(MakeItem("Visual Ring & Sub-Menu Editor...", () => OpenEditorRequested?.Invoke()));
-        menu.Items.Add(MakeItem("Show Action Ring Now (Ctrl+Alt+Space)", () => TestRingRequested?.Invoke()));
+        menu.Items.Add(MakeItem("Open Settings & Wheel Style", () => OpenSettingsRequested?.Invoke()));
+        menu.Items.Add(MakeItem("Stylus Trigger & Live Tester...", () => OpenTesterRequested?.Invoke()));
+        menu.Items.Add(MakeItem("Ring & Sub-Menu Editor...", () => OpenEditorRequested?.Invoke()));
+        menu.Items.Add(MakeItem("Show Stylus Wheel Now", () => TestRingRequested?.Invoke()));
         menu.Items.Add(new ToolStripSeparator());
 
         _scrollLockItem = MakeItem("Scroll & Zoom Lock: OFF", () => ToggleScrollLockRequested?.Invoke());
         menu.Items.Add(_scrollLockItem);
-        menu.Items.Add(MakeItem("Open Compact Touch Keyboard", () => OpenKeyboardRequested?.Invoke()));
+        menu.Items.Add(MakeItem("Open Compact Floating Keyboard", () => OpenKeyboardRequested?.Invoke()));
 
         menu.Items.Add(new ToolStripSeparator());
-        _pauseItem = MakeItem("Triggers: Active (Click to Pause)", () => ToggleTriggersRequested?.Invoke());
+        _pauseItem = MakeItem("Stylus Triggers: Active (Click to Pause)", () => ToggleTriggersRequested?.Invoke());
         menu.Items.Add(_pauseItem);
-        menu.Items.Add(MakeItem("Check for Updates...", () => CheckUpdatesRequested?.Invoke()));
+        menu.Items.Add(MakeItem("About, Updates & Legal...", () => CheckUpdatesRequested?.Invoke()));
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(MakeItem("Exit TatchiPen Ringu", () => ExitRequested?.Invoke()));
 

@@ -13,13 +13,14 @@
     <ApplicationIcon>..\..\assets\TatchiPenRingu.ico</ApplicationIcon>
     <AssemblyName>TatchiPenRingu</AssemblyName>
     <RootNamespace>TatchiPenRingu</RootNamespace>
-    <Version>1.3.0</Version>
-    <AssemblyVersion>1.3.0.0</AssemblyVersion>
-    <FileVersion>1.3.0.0</FileVersion>
+    <Version>1.4.0</Version>
+    <AssemblyVersion>1.4.0.0</AssemblyVersion>
+    <FileVersion>1.4.0.0</FileVersion>
     <Product>TatchiPen Ringu</Product>
     <Title>TatchiPen Ringu</Title>
-    <Description>Lightweight Windows 11 Stylus Action Ring for Xournal++ (Made with AI)</Description>
-    <Company>TatchiPen Ringu (Made with AI)</Company>
+    <Description>Strictly stylus-only Windows 11 radial tool wheel for Xournal++ (Made with AI)</Description>
+    <Company>veltz-org (TatchiPen Ringu — Made with AI)</Company>
+    <Copyright>Copyright © 2026 veltz-org (TatchiPen Ringu)</Copyright>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>

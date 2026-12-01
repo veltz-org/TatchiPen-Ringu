@@ -50,6 +50,9 @@ public static partial class InputSanitizer
     [GeneratedRegex(@"^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$")]
     private static partial Regex HexColorRegex();
 
+    public static bool IsValidHexColor(string? hex)
+        => !string.IsNullOrWhiteSpace(hex) && HexColorRegex().IsMatch(hex.Trim());
+
     [GeneratedRegex(@"^[A-Za-z0-9._\-\s]{1,64}$")]
     private static partial Regex SafeArgRegex();
 

@@ -14,6 +14,10 @@ public enum TouchKeyboardVisualState
     Docked
 }
 
+/// <summary>
+/// Strictly opens the native Windows 11 Touch Keyboard in Floating Compact mode —
+/// NEVER leaves the full-width docked keyboard open (which shifts and resizes active windows).
+/// </summary>
 public sealed class TouchKeyboardService
 {
     private const string TabletTipKeyPath = @"Software\Microsoft\TabletTip\1.7";
@@ -24,35 +28,27 @@ public sealed class TouchKeyboardService
         try
         {
             var initialState = GetKeyboardVisualState();
-            bool needsReload = EnsureCompactFloatingPreferences();
+            bool prefsAlreadyCompact = AreCompactFloatingPreferencesSet();
 
-            // If it is ALREADY open in Floating Compact mode and preferences were already set, keep it open!
-            if (initialState == TouchKeyboardVisualState.FloatingCompact && !needsReload)
+            // Already visibly open in Floating Compact mode — keep it open without flickering
+            if (initialState == TouchKeyboardVisualState.FloatingCompact && prefsAlreadyCompact)
             {
                 AppLogger.Info("TouchKeyboardService: floating compact keyboard is already open.");
                 return true;
             }
 
-            if (needsReload || initialState == TouchKeyboardVisualState.Docked)
+            // If currently docked or preferences need forcing, close & terminate TextInputHost BEFORE writing HKCU
+            // so TextInputHost cannot overwrite EdgeTargetDockedState=0 back to 1 on shutdown!
+            if (initialState == TouchKeyboardVisualState.Docked || !prefsAlreadyCompact)
             {
-                // Close docked pane first if open, then restart TextInputHost so Windows reloads Floating Compact prefs cleanly
-                if (initialState == TouchKeyboardVisualState.Docked)
-                {
-                    InvokeTipToggle();
-                    await Task.Delay(220).ConfigureAwait(false);
-                }
-
-                foreach (var proc in Process.GetProcessesByName("TextInputHost"))
-                {
-                    try { proc.Kill(); } catch { }
-                    finally { proc.Dispose(); }
-                }
-
-                // Wait for Windows shell to respawn TextInputHost or launch TabTip cleanly
-                await Task.Delay(520).ConfigureAwait(false);
+                await ResetTextInputHostAndForceCompactPrefsAsync(closeVisibleDockedFirst: initialState == TouchKeyboardVisualState.Docked)
+                    .ConfigureAwait(false);
+            }
+            else
+            {
+                EnsureCompactFloatingPreferences();
             }
 
-            // Ensure TabTip is running so ITipInvocation COM server responds reliably
             EnsureTabTipRunning();
 
             for (int attempt = 0; attempt < 3; attempt++)
@@ -60,33 +56,101 @@ public sealed class TouchKeyboardService
                 var cur = GetKeyboardVisualState();
                 if (cur == TouchKeyboardVisualState.FloatingCompact)
                 {
-                    AppLogger.Info($"TouchKeyboardService verified floating compact keyboard open (attempt={attempt}, reloaded={needsReload}).");
+                    AppLogger.Info($"TouchKeyboardService verified Floating Compact keyboard open (attempt={attempt}).");
                     return true;
                 }
 
+                // Never allow full-size Docked keyboard to stay open shifting the screen
+                if (cur == TouchKeyboardVisualState.Docked)
+                {
+                    AppLogger.Warn($"TouchKeyboardService detected Docked keyboard (attempt={attempt}); dismissing and forcing Floating Compact.");
+                    await ResetTextInputHostAndForceCompactPrefsAsync(closeVisibleDockedFirst: true).ConfigureAwait(false);
+                    EnsureTabTipRunning();
+                }
+
+                // Re-assert floating compact registry values immediately prior to toggling
+                EnsureCompactFloatingPreferences();
                 bool toggled = InvokeTipToggle();
-                await Task.Delay(attempt == 0 ? 240 : 340).ConfigureAwait(false);
+                await Task.Delay(attempt == 0 ? 280 : 380).ConfigureAwait(false);
 
                 cur = GetKeyboardVisualState();
-                if (cur != TouchKeyboardVisualState.Closed)
+                if (cur == TouchKeyboardVisualState.FloatingCompact)
                 {
-                    AppLogger.Info($"TouchKeyboardService opened keyboard (state={cur}, attempt={attempt + 1}, reloaded={needsReload}).");
+                    AppLogger.Info($"TouchKeyboardService opened Floating Compact keyboard (attempt={attempt + 1}).");
                     return true;
+                }
+
+                if (cur == TouchKeyboardVisualState.Docked)
+                {
+                    AppLogger.Warn($"TouchKeyboardService rejected Docked keyboard on attempt {attempt + 1}; resetting to Compact.");
+                    await ResetTextInputHostAndForceCompactPrefsAsync(closeVisibleDockedFirst: true).ConfigureAwait(false);
+                    EnsureTabTipRunning();
+                    continue;
                 }
 
                 if (!toggled && File.Exists(TabTipExePath))
                 {
                     try { Process.Start(new ProcessStartInfo(TabTipExePath) { UseShellExecute = true }); } catch { }
-                    await Task.Delay(320).ConfigureAwait(false);
+                    await Task.Delay(340).ConfigureAwait(false);
                 }
             }
 
-            AppLogger.Warn("TouchKeyboardService could not confirm keyboard open via IFrameworkInputPane.");
+            // Final safety check: if Windows somehow still opened Docked, close it so it never shifts/resizes Xournal++
+            if (GetKeyboardVisualState() == TouchKeyboardVisualState.Docked)
+            {
+                AppLogger.Warn("TouchKeyboardService: dismissing unexpected Docked keyboard to protect screen layout.");
+                InvokeTipToggle();
+                return false;
+            }
+
+            AppLogger.Warn("TouchKeyboardService could not confirm Floating Compact keyboard open.");
             return false;
         }
         catch (Exception ex)
         {
             AppLogger.Error("OpenFloatingCompactKeyboardAsync failed", ex);
+            return false;
+        }
+    }
+
+    private static async Task ResetTextInputHostAndForceCompactPrefsAsync(bool closeVisibleDockedFirst)
+    {
+        if (closeVisibleDockedFirst)
+        {
+            InvokeTipToggle();
+            await Task.Delay(200).ConfigureAwait(false);
+        }
+
+        // Terminate TextInputHost cleanly BEFORE writing registry so it cannot flush stale Docked state back to HKCU
+        foreach (var proc in Process.GetProcessesByName("TextInputHost"))
+        {
+            try
+            {
+                proc.Kill();
+                proc.WaitForExit(1000);
+            }
+            catch { }
+            finally { proc.Dispose(); }
+        }
+
+        await Task.Delay(180).ConfigureAwait(false);
+        EnsureCompactFloatingPreferences();
+        await Task.Delay(420).ConfigureAwait(false);
+    }
+
+    public static bool AreCompactFloatingPreferencesSet()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(TabletTipKeyPath, writable: false);
+            if (key is null) return false;
+            return IsDwordEqual(key, "EdgeTargetDockedState", 0) &&
+                   IsDwordEqual(key, "KeyboardLayoutPreference", 3) &&
+                   IsDwordEqual(key, "KeyboardPenLayoutPreference", 3) &&
+                   IsDwordEqual(key, "LastUsedModalityWasHandwriting", 0);
+        }
+        catch
+        {
             return false;
         }
     }
@@ -97,13 +161,37 @@ public sealed class TouchKeyboardService
         using var key = Registry.CurrentUser.CreateSubKey(TabletTipKeyPath, writable: true);
         if (key is null) return false;
 
+        // EdgeTargetDockedState = 0 forces floating/undocked mode so Windows never resizes/shifts desktop windows
         changed |= SetDwordIfDifferent(key, "EdgeTargetDockedState", 0);
+        // LayoutPreference = 3 selects the Windows 11 Compact (one-handed floating) layout for both touch and pen
         changed |= SetDwordIfDifferent(key, "KeyboardLayoutPreference", 3);
         changed |= SetDwordIfDifferent(key, "KeyboardPenLayoutPreference", 3);
         changed |= SetDwordIfDifferent(key, "LastUsedModalityWasHandwriting", 0);
         changed |= SetDwordIfDifferent(key, "EnableDesktopModeAutoInvoke", 1);
 
+        // Ensure valid floating screen coordinates exist so Windows spawns it centered-bottom as a floating window
+        if (key.GetValue("OptimizedKeyboardRelativeXPositionOnScreen") is null)
+            key.SetValue("OptimizedKeyboardRelativeXPositionOnScreen", 50000, RegistryValueKind.DWord);
+        if (key.GetValue("OptimizedKeyboardRelativeYPositionOnScreen") is null)
+            key.SetValue("OptimizedKeyboardRelativeYPositionOnScreen", 65000, RegistryValueKind.DWord);
+
         return changed;
+    }
+
+    public static TouchKeyboardVisualState ClassifyKeyboardRect(Win32.RECT rect, int screenWidth)
+    {
+        int width = rect.Right - rect.Left;
+        int height = rect.Bottom - rect.Top;
+        if (width <= 0 || height <= 0)
+            return TouchKeyboardVisualState.Closed;
+
+        int safeScreenW = Math.Max(640, screenWidth);
+        bool spansScreenEdges = rect.Left <= 16 && rect.Right >= (safeScreenW - 16);
+        bool tooWideForCompact = width >= (int)(safeScreenW * 0.65);
+
+        return (spansScreenEdges || tooWideForCompact)
+            ? TouchKeyboardVisualState.Docked
+            : TouchKeyboardVisualState.FloatingCompact;
     }
 
     public static TouchKeyboardVisualState GetKeyboardVisualState()
@@ -111,16 +199,8 @@ public sealed class TouchKeyboardService
         if (!TryGetKeyboardRect(out var rect))
             return TouchKeyboardVisualState.Closed;
 
-        int width = rect.Right - rect.Left;
-        int height = rect.Bottom - rect.Top;
-        if (width <= 0 || height <= 0)
-            return TouchKeyboardVisualState.Closed;
-
         int screenW = Math.Max(640, Win32.GetSystemMetrics(0)); // SM_CXSCREEN
-        // Docked keyboard spans >= 75% of screen width; Floating Compact is ~420-560px wide
-        return width >= (int)(screenW * 0.72)
-            ? TouchKeyboardVisualState.Docked
-            : TouchKeyboardVisualState.FloatingCompact;
+        return ClassifyKeyboardRect(rect, screenW);
     }
 
     public static bool TryGetKeyboardRect(out Win32.RECT rect)
@@ -187,10 +267,12 @@ public sealed class TouchKeyboardService
         return success;
     }
 
+    private static bool IsDwordEqual(RegistryKey key, string name, int desired)
+        => key.GetValue(name) is int curInt && curInt == desired;
+
     private static bool SetDwordIfDifferent(RegistryKey key, string name, int desired)
     {
-        var current = key.GetValue(name);
-        if (current is int curInt && curInt == desired) return false;
+        if (IsDwordEqual(key, name, desired)) return false;
         key.SetValue(name, desired, RegistryValueKind.DWord);
         return true;
     }

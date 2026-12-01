@@ -22,14 +22,16 @@ internal static class Program
     [STAThread]
     private static int Main()
     {
-        Console.WriteLine("=== TatchiPen Ringu v1.3.0 Comprehensive Automated Test Suite ===");
+        Console.WriteLine("=== TatchiPen Ringu v1.4.0 Comprehensive Automated Test Suite ===");
 
-        // New v1.2.0 Security, Hover Pen-Tip Coordinates & Hardening Tests
+        // Strictly Stylus-Only, Wheel Theme Presets, Compact Keyboard & Security Tests
+        Run("Stylus-Only: Strictly accepts PT_PEN & pen signature; rejects Mouse & Finger Touch", TestStrictlyStylusOnlyFiltering);
+        Run("Wheel Style: Icon Style preset matches app icon & all 5 themes + 3 segment styles resolve", TestWheelThemesAndSegmentStyles);
         Run("HID Pen Coords: Exact normalized digitizer-to-screen rotation mapping (0/90/180/270 deg)", TestHidDigitizerRotationMapping);
         Run("Security: InputSanitizer validates URLs/apps/Xournal commands & blocks injection/interpreters", TestSecuritySanitizationAndHardening);
-        Run("Security: AutoUpdateService pins HTTPS GitHub hosts & blocks Zip-Slip traversal", TestAutoUpdaterSecurityAndZipSlip);
+        Run("Security: AutoUpdateService pins HTTPS GitHub hosts, supports private API assets & blocks Zip-Slip", TestAutoUpdaterSecurityAndZipSlip);
         Run("Security: InputHookService runs ZERO always-on keyboard hook when ring is closed", TestNoAlwaysOnKeyboardHook);
-        Run("TouchKeyboard: Compact floating preferences write cleanly", TestTouchKeyboardPreferences);
+        Run("TouchKeyboard: Rejects Docked keyboard rects & enforces Floating Compact preferences", TestTouchKeyboardPreferences);
 
         // HID Raw Input First-Button & Configurable Stylus Trigger Tests
         Run("HID Trigger: First Barrel HoverShortPress opens ring cleanly in Xournal++", TestHidHoverShortPressOpensRing);
@@ -563,22 +565,28 @@ internal static class Program
 
         string sampleJson = """
             {
-              "tag_name": "v1.3.0",
+              "tag_name": "v1.5.0",
               "body": "Improvements",
-              "html_url": "https://github.com/thatonefishh/TatchiPen-Ringu/releases/tag/v1.3.0",
+              "html_url": "https://github.com/veltz-org/TatchiPen-Ringu/releases/tag/v1.5.0",
               "assets": [
-                { "name": "TatchiPenRingu-v1.3.0-win-x64.zip", "browser_download_url": "https://github.com/thatonefishh/TatchiPen-Ringu/releases/download/v1.3.0/TatchiPenRingu-v1.3.0-win-x64.zip" },
-                { "name": "TatchiPenRingu-Setup-v1.3.0.exe", "browser_download_url": "https://github.com/thatonefishh/TatchiPen-Ringu/releases/download/v1.3.0/TatchiPenRingu-Setup-v1.3.0.exe" },
-                { "name": "checksums.sha256", "browser_download_url": "https://github.com/thatonefishh/TatchiPen-Ringu/releases/download/v1.3.0/checksums.sha256" }
+                { "name": "TatchiPenRingu-v1.5.0-win-x64.zip", "url": "https://api.github.com/repos/veltz-org/TatchiPen-Ringu/releases/assets/101", "browser_download_url": "https://github.com/veltz-org/TatchiPen-Ringu/releases/download/v1.5.0/TatchiPenRingu-v1.5.0-win-x64.zip" },
+                { "name": "TatchiPenRingu-Setup-v1.5.0.exe", "url": "https://api.github.com/repos/veltz-org/TatchiPen-Ringu/releases/assets/102", "browser_download_url": "https://github.com/veltz-org/TatchiPen-Ringu/releases/download/v1.5.0/TatchiPenRingu-Setup-v1.5.0.exe" },
+                { "name": "checksums.sha256", "url": "https://api.github.com/repos/veltz-org/TatchiPen-Ringu/releases/assets/103", "browser_download_url": "https://github.com/veltz-org/TatchiPen-Ringu/releases/download/v1.5.0/checksums.sha256" }
               ]
             }
             """;
 
-        var parsed = AutoUpdateService.ParseGitHubReleaseJson(sampleJson, "1.2.0");
-        Assert(parsed.Success && parsed.UpdateAvailable, "Should detect v1.3.0 update");
+        var parsed = AutoUpdateService.ParseGitHubReleaseJson(sampleJson, "1.4.0");
+        Assert(parsed.Success && parsed.UpdateAvailable, "Should detect v1.5.0 update");
         Assert(parsed.DownloadUrl!.EndsWith(".zip"), "Should detect zip asset");
-        Assert(parsed.InstallerUrl!.EndsWith("Setup-v1.3.0.exe"), "Should detect Setup.exe asset");
+        Assert(parsed.InstallerUrl!.EndsWith("Setup-v1.5.0.exe"), "Should detect Setup.exe asset");
         Assert(parsed.ChecksumUrl!.EndsWith("checksums.sha256"), "Should detect checksum asset");
+
+        // Private-repo authenticated mode must select GitHub API asset endpoints and preserve filenames
+        var privParsed = AutoUpdateService.ParseGitHubReleaseJson(sampleJson, "1.4.0", preferApiAssetUrls: true);
+        Assert(privParsed.DownloadUrl!.StartsWith("https://api.github.com/"), "Private mode should use API asset URL");
+        Assert(privParsed.DownloadFileName == "TatchiPenRingu-v1.5.0-win-x64.zip", "Private mode should preserve zip filename");
+        Assert(privParsed.InstallerFileName == "TatchiPenRingu-Setup-v1.5.0.exe", "Private mode should preserve setup filename");
 
         var tmpFile = Path.GetTempFileName();
         try
@@ -644,9 +652,10 @@ internal static class Program
 
     private static void TestAutoUpdaterSecurityAndZipSlip()
     {
-        Assert(InputSanitizer.TryValidateTrustedGitHubHttpsUrl("https://github.com/thatonefishh/TatchiPen-Ringu/releases/download/v1.2.0/checksums.sha256", out _), "Trusted GitHub HTTPS passes");
-        Assert(!InputSanitizer.TryValidateTrustedGitHubHttpsUrl("http://github.com/thatonefishh/TatchiPen-Ringu/releases/download/v1.2.0/checksums.sha256", out _), "Plain HTTP must be blocked");
-        Assert(!InputSanitizer.TryValidateTrustedGitHubHttpsUrl("https://evil.example.com/TatchiPenRingu-v1.2.0-win-x64.zip", out _), "Untrusted host must be blocked");
+        Assert(InputSanitizer.TryValidateTrustedGitHubHttpsUrl("https://github.com/veltz-org/TatchiPen-Ringu/releases/download/v1.4.0/checksums.sha256", out _), "Trusted GitHub HTTPS passes");
+        Assert(InputSanitizer.TryValidateTrustedGitHubHttpsUrl("https://api.github.com/repos/veltz-org/TatchiPen-Ringu/releases/assets/123", out _), "Trusted GitHub API HTTPS passes");
+        Assert(!InputSanitizer.TryValidateTrustedGitHubHttpsUrl("http://github.com/veltz-org/TatchiPen-Ringu/releases/download/v1.4.0/checksums.sha256", out _), "Plain HTTP must be blocked");
+        Assert(!InputSanitizer.TryValidateTrustedGitHubHttpsUrl("https://evil.example.com/TatchiPenRingu-v1.4.0-win-x64.zip", out _), "Untrusted host must be blocked");
 
         // Untrusted asset URLs in release JSON must be ignored
         string spoofedJson = """
@@ -692,12 +701,55 @@ internal static class Program
         Assert(!hook.IsKeyboardHookActive, "Keyboard hook MUST NOT be installed while ring is closed");
     }
 
+    private static void TestStrictlyStylusOnlyFiltering()
+    {
+        Assert(Win32.IsStrictlyPenPointerType(Win32.PT_PEN), "PT_PEN (3) must be accepted");
+        Assert(!Win32.IsStrictlyPenPointerType(Win32.PT_TOUCH), "PT_TOUCH (2) finger input must be rejected");
+        Assert(!Win32.IsStrictlyPenPointerType(Win32.PT_MOUSE), "PT_MOUSE (4) mouse input must be rejected");
+        Assert(!Win32.IsStrictlyPenPointerType(Win32.PT_POINTER), "Generic PT_POINTER (1) must be rejected");
+
+        Assert(Win32.IsStrictlyPenMessageExtraInfo(new IntPtr(unchecked((long)0xFF515700UL))), "Pen signature 0xFF515700 passes");
+        Assert(!Win32.IsStrictlyPenMessageExtraInfo(new IntPtr(unchecked((long)0xFF515780UL))), "Touch signature 0xFF515780 MUST be rejected");
+        Assert(!Win32.IsStrictlyPenMessageExtraInfo(IntPtr.Zero), "Regular mouse ExtraInfo 0 MUST be rejected");
+    }
+
+    private static void TestWheelThemesAndSegmentStyles()
+    {
+        var s = new AppSettings();
+        Assert(s.WheelTheme == WheelThemePreset.IconStyle, "Default theme must be IconStyle");
+        Assert(s.SegmentStyle == WheelSegmentStyle.SegmentedArcs, "Default segment style must be SegmentedArcs");
+
+        var iconPal = s.ResolveWheelPalette();
+        Assert(iconPal.BaseHex == "#161B23" && iconPal.SegmentAccentHex == "#C8D3E0" && iconPal.ActiveHighlightHex == "#1E90FF",
+            "Icon Style preset must match matte charcoal, brushed silver, and electric blue");
+
+        foreach (WheelThemePreset preset in Enum.GetValues<WheelThemePreset>())
+        {
+            AppSettings.ApplyPresetColorsToFields(s, preset);
+            var p = s.ResolveWheelPalette();
+            Assert(InputSanitizer.IsValidHexColor(p.BaseHex) && InputSanitizer.IsValidHexColor(p.ActiveHighlightHex),
+                $"Theme preset {preset} must resolve valid hex colors");
+        }
+    }
+
     private static void TestTouchKeyboardPreferences()
     {
-        // Idempotent preference check on current user HKCU
+        // Idempotent compact floating preference check on current user HKCU
         TouchKeyboardService.EnsureCompactFloatingPreferences();
         bool secondChanged = TouchKeyboardService.EnsureCompactFloatingPreferences();
         Assert(!secondChanged, "Second call to EnsureCompactFloatingPreferences should be idempotent");
+        Assert(TouchKeyboardService.AreCompactFloatingPreferencesSet(), "Compact floating prefs must verify true");
+
+        // Compact floating rect (426x379) on portrait 1200w & landscape 1920w
+        var compactRect = new Win32.RECT { Left = 443, Top = 562, Right = 869, Bottom = 941 };
+        Assert(TouchKeyboardService.ClassifyKeyboardRect(compactRect, 1200) == TouchKeyboardVisualState.FloatingCompact, "426px on 1200w is FloatingCompact");
+        Assert(TouchKeyboardService.ClassifyKeyboardRect(compactRect, 1920) == TouchKeyboardVisualState.FloatingCompact, "426px on 1920w is FloatingCompact");
+
+        // Full-width docked keyboard rects MUST be detected as Docked and rejected!
+        var dockedPortrait = new Win32.RECT { Left = 0, Top = 1280, Right = 1200, Bottom = 1920 };
+        var dockedLandscape = new Win32.RECT { Left = 0, Top = 720, Right = 1920, Bottom = 1200 };
+        Assert(TouchKeyboardService.ClassifyKeyboardRect(dockedPortrait, 1200) == TouchKeyboardVisualState.Docked, "Full-width portrait rect is Docked");
+        Assert(TouchKeyboardService.ClassifyKeyboardRect(dockedLandscape, 1920) == TouchKeyboardVisualState.Docked, "Full-width landscape rect is Docked");
     }
 
     private static void TestAutoUpdaterLiveRollback()
@@ -764,51 +816,54 @@ internal static class Program
             Assert(reserved == 0 && type == 1 && count >= 6, $"ICO must be valid multi-size icon (>=6 frames), got type={type} count={count}");
         }
 
-        // 1. Instantiate 5-tab dark MainWindow & verify all tabs render cleanly
+        // 1. Instantiate redesigned 6-page Left-Rail MainWindow & verify every section renders cleanly
         var mainWin = new MainWindow(settings, items, hook, bridge, scrollLock, kb, updater);
-        mainWin.Width = 1010;
-        mainWin.Height = 745;
+        mainWin.Width = 1120;
+        mainWin.Height = 780;
         if (!string.IsNullOrWhiteSpace(snapDir))
         {
             mainWin.ShowActivated = false;
             mainWin.Left = -32000;
             mainWin.Top = -32000;
             mainWin.Show();
-            for (int t = 0; t < 5; t++)
+            for (int t = 0; t < 6; t++)
             {
                 mainWin.SelectTab(t);
                 mainWin.UpdateLayout();
-                RenderFrameworkElementToPng(mainWin, Path.Combine(snapDir, $"main_tab_{t}.png"), 1010, 745);
+                RenderFrameworkElementToPng(mainWin, Path.Combine(snapDir, $"main_page_{t}.png"), 1120, 780);
             }
         }
         else
         {
-            for (int t = 0; t < 5; t++) mainWin.SelectTab(t);
+            for (int t = 0; t < 6; t++) mainWin.SelectTab(t);
         }
         mainWin.AllowClose();
         mainWin.Close();
 
-        // 2. Render ActionRingWindow in center AND near top edge / top-right corner to verify smart edge-flipping sub-menus
+        // 2. Render original Icon-Style Segmented Arcs wheel (center + top edge + corner) + High-Contrast Daylight wheel
         var ringWin = new ActionRingWindow(settings, items);
-        var state = new XournalState { Tool = "pen", PenColor = 0xff0000, PenSize = "medium", PageBg = "lined", BridgeResponded = true };
+        var state = new XournalState { Tool = "pen", PenColor = 0x1e90ff, PenSize = "medium", PageBg = "lined", BridgeResponded = true };
 
         ringWin.ShowAtScreenPoint(960, 580, state, scrollZoomLocked: false);
         ringWin.ForceOpenSubRingForPreview(0); // Pen sub-ring
         ringWin.UpdateLayout();
         if (!string.IsNullOrWhiteSpace(snapDir))
-            RenderRingCropToPng(ringWin, Path.Combine(snapDir, "ring_center_pen.png"), ringWin.RingCenterX - 360, ringWin.RingCenterY - 360, 720, 720);
+            RenderRingCropToPng(ringWin, Path.Combine(snapDir, "wheel_icon_style_pen.png"), ringWin.RingCenterX - 380, ringWin.RingCenterY - 380, 760, 760);
 
-        ringWin.ShowAtScreenPoint(960, 30, state, scrollZoomLocked: false);
-        ringWin.ForceOpenSubRingForPreview(0); // Top-edge Pen sub-ring -> must flip cleanly sideways/inward!
+        // High-Contrast Daylight theme check
+        AppSettings.ApplyPresetColorsToFields(settings, WheelThemePreset.HighContrastDaylight);
+        ringWin.ShowAtScreenPoint(960, 580, state, scrollZoomLocked: false);
+        ringWin.ForceOpenSubRingForPreview(2);
         ringWin.UpdateLayout();
         if (!string.IsNullOrWhiteSpace(snapDir))
-            RenderRingCropToPng(ringWin, Path.Combine(snapDir, "ring_top_edge_pen.png"), ringWin.RingCenterX - 360, 0, 720, 560);
+            RenderRingCropToPng(ringWin, Path.Combine(snapDir, "wheel_daylight_rulers.png"), ringWin.RingCenterX - 380, ringWin.RingCenterY - 380, 760, 760);
 
+        AppSettings.ApplyPresetColorsToFields(settings, WheelThemePreset.IconStyle);
         ringWin.ShowAtScreenPoint(1900, 30, state, scrollZoomLocked: false);
-        ringWin.ForceOpenSubRingForPreview(2); // Top-right corner Rulers & Shapes -> must stay strictly on-screen!
+        ringWin.ForceOpenSubRingForPreview(2); // Top-right corner Rulers & Shapes -> must fold cleanly inside!
         ringWin.UpdateLayout();
         if (!string.IsNullOrWhiteSpace(snapDir))
-            RenderRingCropToPng(ringWin, Path.Combine(snapDir, "ring_corner_tr.png"), Math.Max(0, ringWin.Width - 640), 0, 640, 560);
+            RenderRingCropToPng(ringWin, Path.Combine(snapDir, "wheel_corner_tr.png"), Math.Max(0, ringWin.Width - 640), 0, 640, 560);
 
         ringWin.HideRing("test_done", immediate: true);
         ringWin.Close();

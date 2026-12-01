@@ -163,7 +163,7 @@ public static class RingGeometry
     /// <summary>
     /// Computes sub-menu bubble positions beside a parent bubble.
     /// 3-tier smart screen-edge engine:
-    ///   1. Outward fan from parent (natural Logitech Actions Ring look in open space).
+    ///   1. Outward fan from parent segment (clean radial expansion in open space).
     ///   2. Outer-orbit wing curving cleanly along the open outside flank of the main ring (for top/bottom/left/right edges).
     ///   3. Inner-orbit arc centered inside the open donut hole around the × hub (for tight corners where outer space is blocked).
     /// Guarantees zero screen clipping and avoids overlapping sibling main bubbles or the center × button.

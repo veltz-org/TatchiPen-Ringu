@@ -114,7 +114,7 @@ public partial class App : Application
         _trayIcon = new TrayIconService();
         _trayIcon.OpenSettingsRequested += () => ShowMainWindow(tabIndex: 0);
         _trayIcon.OpenTesterRequested += () => ShowMainWindow(tabIndex: 1);
-        _trayIcon.OpenEditorRequested += () => ShowMainWindow(tabIndex: 2);
+        _trayIcon.OpenEditorRequested += () => ShowMainWindow(tabIndex: 3);
         _trayIcon.TestRingRequested += ShowTestRingAtCursor;
         _trayIcon.ToggleScrollLockRequested += async () =>
         {
@@ -137,7 +137,7 @@ public partial class App : Application
         };
         _trayIcon.CheckUpdatesRequested += async () =>
         {
-            ShowMainWindow(tabIndex: 4);
+            ShowMainWindow(tabIndex: 5);
             if (_mainWindow is not null) await _mainWindow.TriggerUpdateCheckAsync();
         };
         _trayIcon.ExitRequested += () =>
@@ -177,6 +177,10 @@ public partial class App : Application
         {
             _ = _scrollLock?.OnFingerTouchEndedInXournalAsync(hwnd);
         };
+        _inputHook.PenHoverMovedWhileRingOpen += (sx, sy, _) =>
+        {
+            _ringWindow?.UpdateFromHidPenHover(sx, sy);
+        };
 
         _instanceGuard.MessageReceived += msg =>
         {
@@ -184,7 +188,8 @@ public partial class App : Application
             {
                 if (msg == "SHOW_SETTINGS") ShowMainWindow(0);
                 else if (msg == "SHOW_TESTER") ShowMainWindow(1);
-                else if (msg == "SHOW_EDITOR") ShowMainWindow(2);
+                else if (msg == "SHOW_STYLE") ShowMainWindow(2);
+                else if (msg == "SHOW_EDITOR") ShowMainWindow(3);
                 else if (msg == "SHOW_RING") ShowTestRingAtCursor();
             });
         };

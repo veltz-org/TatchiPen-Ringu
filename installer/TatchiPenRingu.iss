@@ -1,11 +1,11 @@
 #ifndef MyAppVersion
-  #define MyAppVersion "1.3.0"
+  #define MyAppVersion "1.4.0"
 #endif
 
 #define MyAppName "TatchiPen Ringu"
 #define MyAppInternalName "TatchiPenRingu"
-#define MyAppPublisher "TatchiPen Ringu (Made with AI)"
-#define MyAppURL "https://github.com/thatonefishh/TatchiPen-Ringu"
+#define MyAppPublisher "veltz-org (TatchiPen Ringu — Made with AI)"
+#define MyAppURL "https://github.com/veltz-org/TatchiPen-Ringu"
 #define MyAppExeName "TatchiPenRingu.exe"
 
 [Setup]
@@ -17,7 +17,9 @@ AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}/issues
 AppUpdatesURL={#MyAppURL}/releases
-AppComments=Lightweight Windows 11 Stylus Action Ring for Xournal++ (Made with AI)
+AppComments=Strictly stylus-only Windows 11 radial tool wheel for Xournal++ (Apache 2.0 • Made with AI)
+AppCopyright=Copyright (C) 2026 veltz-org (TatchiPen Ringu)
+LicenseFile=..\LICENSE
 DefaultDirName={localappdata}\Programs\{#MyAppName}
 DefaultGroupName={#MyAppName}
 AllowNoIcons=yes
@@ -56,11 +58,15 @@ Name: "autostart"; Description: "Run {#MyAppName} automatically when &Windows st
 [Files]
 Source: "..\publish\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion; Excludes: ".tmp.drive*,desktop.ini,Thumbs.db"
 Source: "..\assets\TatchiPenRingu.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\NOTICE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\PRIVACY.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\SECURITY.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\TatchiPenRingu.ico"; Comment: "Launch TatchiPen Ringu Stylus Action Ring"; Tasks: startmenuicon
+Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\TatchiPenRingu.ico"; Comment: "Launch TatchiPen Ringu Stylus Radial Wheel"; Tasks: startmenuicon
 Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"; IconFilename: "{app}\TatchiPenRingu.ico"; Tasks: startmenuicon
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\TatchiPenRingu.ico"; Comment: "Launch TatchiPen Ringu Stylus Action Ring"; Tasks: desktopicon
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\TatchiPenRingu.ico"; Comment: "Launch TatchiPen Ringu Stylus Radial Wheel"; Tasks: desktopicon
 
 [Registry]
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "{#MyAppInternalName}"; ValueData: """{app}\{#MyAppExeName}"" --minimized"; Tasks: autostart; Flags: uninsdeletevalue
@@ -85,14 +91,12 @@ var
 begin
   if CurStep = ssInstall then
   begin
-    // Remove pre-v1.3.0 install folder (without space) if migrating cleanly into the new location
     LegacyDir := ExpandConstant('{localappdata}\Programs\TatchiPenRingu');
     if (CompareText(LegacyDir, ExpandConstant('{app}')) <> 0) and DirExists(LegacyDir) then
     begin
       DelTree(LegacyDir, True, True, True);
     end;
 
-    // Remove legacy flat Start Menu shortcut if upgrading to a Start Menu folder
     LegacyStartLink := ExpandConstant('{autoprograms}\TatchiPen Ringu.lnk');
     if FileExists(LegacyStartLink) then
     begin
@@ -102,7 +106,6 @@ begin
 
   if CurStep = ssPostInstall then
   begin
-    // Respect unchecked "Run on Startup" task even on upgrades
     if not WizardIsTaskSelected('autostart') then
     begin
       RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', '{#MyAppInternalName}');
@@ -116,7 +119,6 @@ var
 begin
   if CurUninstallStep = usUninstall then
   begin
-    // Always remove Windows startup entry even if enabled later in-app
     RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', '{#MyAppInternalName}');
   end;
 
@@ -125,7 +127,7 @@ begin
     DataDir := ExpandConstant('{localappdata}\{#MyAppInternalName}');
     if DirExists(DataDir) and (not UninstallSilent) then
     begin
-      if MsgBox('Do you also want to remove your saved TatchiPen Ringu settings and custom ring layout?',
+      if MsgBox('Do you also want to remove your saved TatchiPen Ringu settings and custom wheel layout?',
                 mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
       begin
         DelTree(DataDir, True, True, True);

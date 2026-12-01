@@ -16,8 +16,14 @@ public static class Win32
     public const int WM_LBUTTONUP = 0x0202;
     public const int WM_RBUTTONDOWN = 0x0204;
     public const int WM_RBUTTONUP = 0x0205;
+    public const int WM_MBUTTONDOWN = 0x0207;
+    public const int WM_MBUTTONUP = 0x0208;
     public const int WM_MOUSEWHEEL = 0x020A;
     public const int WM_MOUSEHWHEEL = 0x020E;
+
+    // Touch / Gesture messages (explicitly ignored by stylus-only radial menu)
+    public const int WM_GESTURE = 0x0119;
+    public const int WM_TOUCH = 0x0240;
 
     // Pointer messages (Windows Ink / GetPointerPenInfo)
     public const int WM_POINTERUPDATE = 0x0245;
@@ -25,6 +31,7 @@ public static class Win32
     public const int WM_POINTERUP = 0x0247;
     public const int WM_POINTERENTER = 0x0249;
     public const int WM_POINTERLEAVE = 0x024A;
+    public const int WM_POINTERCAPTURECHANGED = 0x024C;
 
     public const int PT_POINTER = 1;
     public const int PT_TOUCH = 2;
@@ -523,7 +530,26 @@ public static class Win32
     [DllImport("user32.dll")]
     public static extern bool DestroyIcon(IntPtr hIcon);
 
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetMessageExtraInfo();
+
+    [DllImport("user32.dll")]
+    public static extern bool GetPointerInfo(uint pointerId, out POINTER_INFO pointerInfo);
+
     public static uint GetPointerIdFromWParam(IntPtr wParam) => (uint)(wParam.ToInt64() & 0xFFFF);
+
+    /// <summary>
+    /// Strictly returns true ONLY for Windows Ink Pen/Stylus pointer types (PT_PEN == 3).
+    /// Mouse (PT_MOUSE == 4) and Finger Touch (PT_TOUCH == 2) are rejected.
+    /// </summary>
+    public static bool IsStrictlyPenPointerType(int pointerType) => pointerType == PT_PEN;
+
+    /// <summary>
+    /// Strictly returns true ONLY when Win32 mouse-message ExtraInfo carries the Windows Ink Pen signature
+    /// with the touch flag bit cleared (rejects real mice and finger touchscreen taps).
+    /// </summary>
+    public static bool IsStrictlyPenMessageExtraInfo(IntPtr extraInfo)
+        => IsPenExtraInfo(new UIntPtr(unchecked((ulong)extraInfo.ToInt64())));
 
     public static bool IsPenExtraInfo(UIntPtr extraInfo)
     {

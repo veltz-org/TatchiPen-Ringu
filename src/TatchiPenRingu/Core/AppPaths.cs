@@ -6,11 +6,13 @@ public static class AppPaths
 {
     public const string AppDisplayName = "TatchiPen Ringu";
     public const string AppInternalName = "TatchiPenRingu";
-    public const string CurrentVersion = "1.3.0";
-    public const string GitHubOwner = "thatonefishh";
+    public const string CurrentVersion = "1.4.0";
+    public const string GitHubOwner = "veltz-org";
     public const string GitHubRepo = "TatchiPen-Ringu";
     public const string GitHubRepoUrl = $"https://github.com/{GitHubOwner}/{GitHubRepo}";
     public const string AiAttributionText = "TatchiPen Ringu was made with AI.";
+    public const string LicenseName = "Apache License 2.0";
+    public const string CopyrightNotice = "Copyright © 2026 veltz-org (TatchiPen Ringu)";
 
     public static string LocalAppData => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     public static string DataDir => Path.Combine(LocalAppData, AppInternalName);
