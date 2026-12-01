@@ -22,8 +22,10 @@
             <Canvas x:Name="MainRingLayer" IsHitTestVisible="False" />
             <Canvas x:Name="ExitingSubRingLayer" IsHitTestVisible="False" />
             <Canvas x:Name="SubRingLayer" IsHitTestVisible="False" />
+            <Canvas x:Name="ExitingNestedSubRingLayer" IsHitTestVisible="False" />
+            <Canvas x:Name="NestedSubRingLayer" IsHitTestVisible="False" />
 
-            <!-- Accessible high-contrast chamfered status badge (zero neon glow) -->
+            <!-- Fallback badge shown ONLY when center info circle is disabled or folded to compact × in a tight corner -->
             <Border x:Name="TooltipPill"
                     Visibility="Collapsed"
                     CornerRadius="10"

@@ -50,7 +50,8 @@ public static class IconLibrary
         new("object", "Select Object", "M5 4l7 16 2.5-6.5L21 11Z"),
         new("globe", "Web / App", "M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20Z M2 12h20 M12 2a15 15 0 0 1 0 20 M12 2a15 15 0 0 0 0 20"),
         new("bolt", "Shortcut / Quick Action", "M13 2 3 14h9l-1 8 10-12h-9l1-8Z"),
-        new("star", "Star", "M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21 7 14.2 2 9.3l6.9-1Z")
+        new("star", "Star", "M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21 7 14.2 2 9.3l6.9-1Z"),
+        new("palette", "Colors / Palette", "M12 2a10 10 0 0 0 0 20h1.5a2.5 2.5 0 0 0 0-5H12a2 2 0 0 1 0-4h4.5A5.5 5.5 0 0 0 12 2Z M7.5 10.5h.01 M10.5 6.5h.01 M15.5 7.5h.01")
     ];
 
     private static readonly Dictionary<string, string> Map = All.ToDictionary(i => i.Key, i => i.PathData, StringComparer.OrdinalIgnoreCase);
@@ -133,24 +134,61 @@ public static class DefaultRingLayout
         {
             Id = "pen",
             Label = "Pen",
-            SubLabel = "Colors & Sizes",
+            SubLabel = "Colors, Size, Highlight",
             IconKey = "pen",
-            AccentHex = "#4DA3FF",
+            AccentHex = "#2574F5",
             ActiveMatchTool = "pen",
             DirectAction = new RingAction { Command = "pen" },
             SubItems =
             [
-                new RingSubItem { Id = "pen_black", Label = "Black Pen", SwatchHex = "#1A1D24", ActiveMatchTool = "pen", ActiveMatchColor = 0x000000, Action = new RingAction { Command = "pen_color", Arg1 = "0x000000" } },
-                new RingSubItem { Id = "pen_blue", Label = "Blue Pen", SwatchHex = "#3333CC", ActiveMatchTool = "pen", ActiveMatchColor = 0x3333cc, Action = new RingAction { Command = "pen_color", Arg1 = "0x3333cc" } },
-                new RingSubItem { Id = "pen_red", Label = "Red Pen", SwatchHex = "#FF2D2D", ActiveMatchTool = "pen", ActiveMatchColor = 0xff0000, Action = new RingAction { Command = "pen_color", Arg1 = "0xff0000" } },
-                new RingSubItem { Id = "pen_green", Label = "Green Pen", SwatchHex = "#009933", ActiveMatchTool = "pen", ActiveMatchColor = 0x008000, Action = new RingAction { Command = "pen_color", Arg1 = "0x008000" } },
-                new RingSubItem { Id = "pen_orange", Label = "Orange Pen", SwatchHex = "#FF8000", ActiveMatchTool = "pen", ActiveMatchColor = 0xff8000, Action = new RingAction { Command = "pen_color", Arg1 = "0xff8000" } },
-                new RingSubItem { Id = "pen_lightblue", Label = "Light Blue Pen", SwatchHex = "#00C0FF", ActiveMatchTool = "pen", ActiveMatchColor = 0x00c0ff, Action = new RingAction { Command = "pen_color", Arg1 = "0x00c0ff" } },
-                new RingSubItem { Id = "pen_magenta", Label = "Magenta Pen", SwatchHex = "#E030E0", ActiveMatchTool = "pen", ActiveMatchColor = 0xff00ff, Action = new RingAction { Command = "pen_color", Arg1 = "0xff00ff" } },
-                new RingSubItem { Id = "hl_yellow", Label = "Yellow Highlighter", IconKey = "highlighter", AccentHex = "#FFE600", ActiveMatchTool = "highlighter", Action = new RingAction { Command = "highlighter", Arg1 = "0xffff00" } },
-                new RingSubItem { Id = "pen_fine", Label = "Fine Pen", SizeDotDiameter = 6, ActiveMatchSize = "thin", Action = new RingAction { Command = "pen_size", Arg1 = "fine" } },
-                new RingSubItem { Id = "pen_medium", Label = "Medium Pen", SizeDotDiameter = 11, ActiveMatchSize = "medium", Action = new RingAction { Command = "pen_size", Arg1 = "medium" } },
-                new RingSubItem { Id = "pen_thick", Label = "Thick Pen", SizeDotDiameter = 17, ActiveMatchSize = "thick", Action = new RingAction { Command = "pen_size", Arg1 = "thick" } }
+                new RingSubItem
+                {
+                    Id = "pen_colors_group",
+                    Label = "Pen Colors",
+                    IconKey = "palette",
+                    AccentHex = "#2574F5",
+                    Action = new RingAction { Command = "pen" },
+                    SubItems =
+                    [
+                        new RingSubItem { Id = "pen_black", Label = "Black Pen", SwatchHex = "#1A1D24", ActiveMatchTool = "pen", ActiveMatchColor = 0x000000, Action = new RingAction { Command = "pen_color", Arg1 = "0x000000" } },
+                        new RingSubItem { Id = "pen_blue", Label = "Blue Pen", SwatchHex = "#3333CC", ActiveMatchTool = "pen", ActiveMatchColor = 0x3333cc, Action = new RingAction { Command = "pen_color", Arg1 = "0x3333cc" } },
+                        new RingSubItem { Id = "pen_red", Label = "Red Pen", SwatchHex = "#FF2D2D", ActiveMatchTool = "pen", ActiveMatchColor = 0xff0000, Action = new RingAction { Command = "pen_color", Arg1 = "0xff0000" } },
+                        new RingSubItem { Id = "pen_green", Label = "Green Pen", SwatchHex = "#009933", ActiveMatchTool = "pen", ActiveMatchColor = 0x008000, Action = new RingAction { Command = "pen_color", Arg1 = "0x008000" } },
+                        new RingSubItem { Id = "pen_orange", Label = "Orange Pen", SwatchHex = "#FF8000", ActiveMatchTool = "pen", ActiveMatchColor = 0xff8000, Action = new RingAction { Command = "pen_color", Arg1 = "0xff8000" } },
+                        new RingSubItem { Id = "pen_lightblue", Label = "Light Blue Pen", SwatchHex = "#00C0FF", ActiveMatchTool = "pen", ActiveMatchColor = 0x00c0ff, Action = new RingAction { Command = "pen_color", Arg1 = "0x00c0ff" } },
+                        new RingSubItem { Id = "pen_magenta", Label = "Magenta Pen", SwatchHex = "#E030E0", ActiveMatchTool = "pen", ActiveMatchColor = 0xff00ff, Action = new RingAction { Command = "pen_color", Arg1 = "0xff00ff" } }
+                    ]
+                },
+                new RingSubItem
+                {
+                    Id = "pen_size_group",
+                    Label = "Pen Size",
+                    SizeDotDiameter = 11,
+                    AccentHex = "#2574F5",
+                    Action = new RingAction { Command = "pen_size", Arg1 = "medium" },
+                    SubItems =
+                    [
+                        new RingSubItem { Id = "pen_fine", Label = "Fine Pen", SizeDotDiameter = 6, ActiveMatchSize = "thin", Action = new RingAction { Command = "pen_size", Arg1 = "fine" } },
+                        new RingSubItem { Id = "pen_medium", Label = "Medium Pen", SizeDotDiameter = 11, ActiveMatchSize = "medium", Action = new RingAction { Command = "pen_size", Arg1 = "medium" } },
+                        new RingSubItem { Id = "pen_thick", Label = "Thick Pen", SizeDotDiameter = 17, ActiveMatchSize = "thick", Action = new RingAction { Command = "pen_size", Arg1 = "thick" } }
+                    ]
+                },
+                new RingSubItem
+                {
+                    Id = "hl_group",
+                    Label = "Highlighter",
+                    IconKey = "highlighter",
+                    AccentHex = "#FFE600",
+                    ActiveMatchTool = "highlighter",
+                    Action = new RingAction { Command = "highlighter", Arg1 = "0xffff00" },
+                    SubItems =
+                    [
+                        new RingSubItem { Id = "hl_yellow", Label = "Yellow Highlighter", SwatchHex = "#FFE600", ActiveMatchTool = "highlighter", Action = new RingAction { Command = "highlighter", Arg1 = "0xffff00" } },
+                        new RingSubItem { Id = "hl_green", Label = "Green Highlighter", SwatchHex = "#22E55B", ActiveMatchTool = "highlighter", Action = new RingAction { Command = "highlighter", Arg1 = "0x00ff00" } },
+                        new RingSubItem { Id = "hl_pink", Label = "Pink Highlighter", SwatchHex = "#FF7AC3", ActiveMatchTool = "highlighter", Action = new RingAction { Command = "highlighter", Arg1 = "0xff80c0" } }
+                    ]
+                },
+                new RingSubItem { Id = "pen_freehand", Label = "Freehand Pen", IconKey = "pen", ActiveMatchTool = "pen", Action = new RingAction { Command = "pen" } }
             ]
         },
         new RingMainItem
@@ -167,16 +205,27 @@ public static class DefaultRingLayout
                 new RingSubItem { Id = "er_stroke", Label = "Delete Stroke", BadgeText = "STR", AccentHex = "#FF6B8B", ActiveMatchEraserType = "deleteStroke", Action = new RingAction { Command = "eraser_mode", Arg1 = "delete_stroke" } },
                 new RingSubItem { Id = "er_standard", Label = "Standard Eraser", BadgeText = "STD", AccentHex = "#FF6B8B", ActiveMatchEraserType = "default", Action = new RingAction { Command = "eraser_mode", Arg1 = "standard" } },
                 new RingSubItem { Id = "er_whiteout", Label = "Whiteout Eraser", BadgeText = "WHT", AccentHex = "#FF6B8B", ActiveMatchEraserType = "whiteout", Action = new RingAction { Command = "eraser_mode", Arg1 = "whiteout" } },
-                new RingSubItem { Id = "er_fine", Label = "Fine Eraser", SizeDotDiameter = 7, Action = new RingAction { Command = "eraser_size", Arg1 = "fine" } },
-                new RingSubItem { Id = "er_med", Label = "Medium Eraser", SizeDotDiameter = 12, Action = new RingAction { Command = "eraser_size", Arg1 = "medium" } },
-                new RingSubItem { Id = "er_thick", Label = "Thick Eraser", SizeDotDiameter = 18, Action = new RingAction { Command = "eraser_size", Arg1 = "thick" } }
+                new RingSubItem
+                {
+                    Id = "er_size_group",
+                    Label = "Eraser Size",
+                    SizeDotDiameter = 12,
+                    AccentHex = "#FF6B8B",
+                    Action = new RingAction { Command = "eraser_size", Arg1 = "medium" },
+                    SubItems =
+                    [
+                        new RingSubItem { Id = "er_fine", Label = "Fine Eraser", SizeDotDiameter = 7, Action = new RingAction { Command = "eraser_size", Arg1 = "fine" } },
+                        new RingSubItem { Id = "er_med", Label = "Medium Eraser", SizeDotDiameter = 12, Action = new RingAction { Command = "eraser_size", Arg1 = "medium" } },
+                        new RingSubItem { Id = "er_thick", Label = "Thick Eraser", SizeDotDiameter = 18, Action = new RingAction { Command = "eraser_size", Arg1 = "thick" } }
+                    ]
+                }
             ]
         },
         new RingMainItem
         {
             Id = "rulers_shapes",
             Label = "Rulers & Shapes",
-            SubLabel = "Line, Setsquare, Shapes",
+            SubLabel = "Rulers & Geometry",
             IconKey = "ruler",
             AccentHex = "#A78BFA",
             DirectAction = new RingAction { Command = "draw_line" },
@@ -185,11 +234,22 @@ public static class DefaultRingLayout
                 new RingSubItem { Id = "sh_line", Label = "Straight Line / Ruler", IconKey = "line", AccentHex = "#A78BFA", Action = new RingAction { Command = "draw_line" } },
                 new RingSubItem { Id = "sh_setsquare", Label = "Setsquare Ruler", IconKey = "setsquare", AccentHex = "#A78BFA", Action = new RingAction { Command = "setsquare" } },
                 new RingSubItem { Id = "sh_compass", Label = "Compass", IconKey = "compass", AccentHex = "#A78BFA", Action = new RingAction { Command = "compass" } },
-                new RingSubItem { Id = "sh_rect", Label = "Rectangle", IconKey = "rect", AccentHex = "#A78BFA", Action = new RingAction { Command = "draw_rect" } },
-                new RingSubItem { Id = "sh_ellipse", Label = "Circle / Ellipse", IconKey = "ellipse", AccentHex = "#A78BFA", Action = new RingAction { Command = "draw_ellipse" } },
-                new RingSubItem { Id = "sh_arrow", Label = "Arrow", IconKey = "arrow", AccentHex = "#A78BFA", Action = new RingAction { Command = "draw_arrow" } },
-                new RingSubItem { Id = "sh_coords", Label = "Coordinate Axes", IconKey = "coords", AccentHex = "#A78BFA", Action = new RingAction { Command = "draw_coords" } },
-                new RingSubItem { Id = "sh_auto", Label = "Shape Recognizer", IconKey = "sparkle", AccentHex = "#A78BFA", Action = new RingAction { Command = "draw_shape_rec" } }
+                new RingSubItem
+                {
+                    Id = "sh_shapes_group",
+                    Label = "Shapes",
+                    IconKey = "rect",
+                    AccentHex = "#A78BFA",
+                    Action = new RingAction { Command = "draw_rect" },
+                    SubItems =
+                    [
+                        new RingSubItem { Id = "sh_rect", Label = "Rectangle", IconKey = "rect", AccentHex = "#A78BFA", Action = new RingAction { Command = "draw_rect" } },
+                        new RingSubItem { Id = "sh_ellipse", Label = "Circle / Ellipse", IconKey = "ellipse", AccentHex = "#A78BFA", Action = new RingAction { Command = "draw_ellipse" } },
+                        new RingSubItem { Id = "sh_arrow", Label = "Arrow", IconKey = "arrow", AccentHex = "#A78BFA", Action = new RingAction { Command = "draw_arrow" } },
+                        new RingSubItem { Id = "sh_coords", Label = "Coordinate Axes", IconKey = "coords", AccentHex = "#A78BFA", Action = new RingAction { Command = "draw_coords" } },
+                        new RingSubItem { Id = "sh_auto", Label = "Shape Recognizer", IconKey = "sparkle", AccentHex = "#A78BFA", Action = new RingAction { Command = "draw_shape_rec" } }
+                    ]
+                }
             ]
         },
         new RingMainItem
@@ -214,22 +274,45 @@ public static class DefaultRingLayout
         {
             Id = "page",
             Label = "Page & Paper",
-            SubLabel = "Styles & Sidebar",
+            SubLabel = "New, Paper, Sidebar",
             IconKey = "page",
             AccentHex = "#34D399",
             DirectAction = new RingAction { Command = "page_new_after" },
             SubItems =
             [
                 new RingSubItem { Id = "pg_new", Label = "New Page After", IconKey = "page", AccentHex = "#34D399", Action = new RingAction { Command = "page_new_after" } },
-                new RingSubItem { Id = "pg_plain", Label = "Blank Paper", IconKey = "blank", AccentHex = "#34D399", ActiveMatchPageBg = "plain", Action = new RingAction { Command = "page_bg", Arg1 = "plain" } },
-                new RingSubItem { Id = "pg_lined", Label = "Lined Paper", IconKey = "lined", AccentHex = "#34D399", ActiveMatchPageBg = "lined", Action = new RingAction { Command = "page_bg", Arg1 = "lined" } },
-                new RingSubItem { Id = "pg_graph", Label = "Grid / Graph Paper", IconKey = "grid", AccentHex = "#34D399", ActiveMatchPageBg = "graph", Action = new RingAction { Command = "page_bg", Arg1 = "graph" } },
-                new RingSubItem { Id = "pg_dotted", Label = "Dotted Paper", IconKey = "dotted", AccentHex = "#34D399", ActiveMatchPageBg = "dotted", Action = new RingAction { Command = "page_bg", Arg1 = "dotted" } },
+                new RingSubItem
+                {
+                    Id = "pg_style_group",
+                    Label = "Paper Style",
+                    IconKey = "grid",
+                    AccentHex = "#34D399",
+                    Action = new RingAction { Command = "page_bg", Arg1 = "graph" },
+                    SubItems =
+                    [
+                        new RingSubItem { Id = "pg_plain", Label = "Blank Paper", IconKey = "blank", AccentHex = "#34D399", ActiveMatchPageBg = "plain", Action = new RingAction { Command = "page_bg", Arg1 = "plain" } },
+                        new RingSubItem { Id = "pg_lined", Label = "Lined Paper", IconKey = "lined", AccentHex = "#34D399", ActiveMatchPageBg = "lined", Action = new RingAction { Command = "page_bg", Arg1 = "lined" } },
+                        new RingSubItem { Id = "pg_ruled", Label = "Ruled Paper", IconKey = "lined", AccentHex = "#34D399", ActiveMatchPageBg = "ruled", Action = new RingAction { Command = "page_bg", Arg1 = "ruled" } },
+                        new RingSubItem { Id = "pg_graph", Label = "Grid / Graph Paper", IconKey = "grid", AccentHex = "#34D399", ActiveMatchPageBg = "graph", Action = new RingAction { Command = "page_bg", Arg1 = "graph" } },
+                        new RingSubItem { Id = "pg_dotted", Label = "Dotted Paper", IconKey = "dotted", AccentHex = "#34D399", ActiveMatchPageBg = "dotted", Action = new RingAction { Command = "page_bg", Arg1 = "dotted" } }
+                    ]
+                },
                 new RingSubItem { Id = "pg_sidebar", Label = "Toggle Page Sidebar", IconKey = "sidebar", AccentHex = "#34D399", Action = new RingAction { Command = "toggle_sidebar" } },
-                new RingSubItem { Id = "pg_dup", Label = "Duplicate Page", IconKey = "duplicate", AccentHex = "#34D399", Action = new RingAction { Command = "page_duplicate" } },
-                new RingSubItem { Id = "pg_up", Label = "Move Page Up", IconKey = "arrow_up", AccentHex = "#34D399", Action = new RingAction { Command = "page_move_up" } },
-                new RingSubItem { Id = "pg_down", Label = "Move Page Down", IconKey = "arrow_down", AccentHex = "#34D399", Action = new RingAction { Command = "page_move_down" } },
-                new RingSubItem { Id = "pg_del", Label = "Delete Page", IconKey = "trash", AccentHex = "#F87171", Action = new RingAction { Command = "page_delete" } }
+                new RingSubItem
+                {
+                    Id = "pg_manage_group",
+                    Label = "Manage Page",
+                    IconKey = "duplicate",
+                    AccentHex = "#34D399",
+                    Action = new RingAction { Command = "page_duplicate" },
+                    SubItems =
+                    [
+                        new RingSubItem { Id = "pg_dup", Label = "Duplicate Page", IconKey = "duplicate", AccentHex = "#34D399", Action = new RingAction { Command = "page_duplicate" } },
+                        new RingSubItem { Id = "pg_up", Label = "Move Page Up", IconKey = "arrow_up", AccentHex = "#34D399", Action = new RingAction { Command = "page_move_up" } },
+                        new RingSubItem { Id = "pg_down", Label = "Move Page Down", IconKey = "arrow_down", AccentHex = "#34D399", Action = new RingAction { Command = "page_move_down" } },
+                        new RingSubItem { Id = "pg_del", Label = "Delete Page", IconKey = "trash", AccentHex = "#F87171", Action = new RingAction { Command = "page_delete" } }
+                    ]
+                }
             ]
         },
         new RingMainItem
@@ -294,9 +377,20 @@ public static class DefaultRingLayout
             [
                 new RingSubItem { Id = "txt_kbd", Label = "Text + Compact Keyboard", IconKey = "keyboard", AccentHex = "#60A5FA", Action = new RingAction { Kind = RingActionKind.TextToolWithOptionalKeyboard, Command = "text", ForceCompactKeyboard = true } },
                 new RingSubItem { Id = "txt_only", Label = "Text Tool Only", IconKey = "text", AccentHex = "#60A5FA", Action = new RingAction { Command = "text" } },
-                new RingSubItem { Id = "txt_black", Label = "Black Text", SwatchHex = "#1A1D24", Action = new RingAction { Kind = RingActionKind.TextToolWithOptionalKeyboard, Command = "text", Arg1 = "0x000000" } },
-                new RingSubItem { Id = "txt_blue", Label = "Blue Text", SwatchHex = "#3333CC", Action = new RingAction { Kind = RingActionKind.TextToolWithOptionalKeyboard, Command = "text", Arg1 = "0x3333cc" } },
-                new RingSubItem { Id = "txt_red", Label = "Red Text", SwatchHex = "#FF2D2D", Action = new RingAction { Kind = RingActionKind.TextToolWithOptionalKeyboard, Command = "text", Arg1 = "0xff0000" } }
+                new RingSubItem
+                {
+                    Id = "txt_color_group",
+                    Label = "Text Color",
+                    IconKey = "palette",
+                    AccentHex = "#60A5FA",
+                    Action = new RingAction { Kind = RingActionKind.TextToolWithOptionalKeyboard, Command = "text", Arg1 = "0x3333cc" },
+                    SubItems =
+                    [
+                        new RingSubItem { Id = "txt_black", Label = "Black Text", SwatchHex = "#1A1D24", Action = new RingAction { Kind = RingActionKind.TextToolWithOptionalKeyboard, Command = "text", Arg1 = "0x000000" } },
+                        new RingSubItem { Id = "txt_blue", Label = "Blue Text", SwatchHex = "#3333CC", Action = new RingAction { Kind = RingActionKind.TextToolWithOptionalKeyboard, Command = "text", Arg1 = "0x3333cc" } },
+                        new RingSubItem { Id = "txt_red", Label = "Red Text", SwatchHex = "#FF2D2D", Action = new RingAction { Kind = RingActionKind.TextToolWithOptionalKeyboard, Command = "text", Arg1 = "0xff0000" } }
+                    ]
+                }
             ]
         },
         new RingMainItem

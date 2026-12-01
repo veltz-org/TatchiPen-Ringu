@@ -362,21 +362,27 @@ local function dispatch(cmd, arg1, arg2)
     return false, "missing bg type"
 
   elseif cmd == "zoom_fit" then
-    -- Stateful boolean action in Xournal++ 1.3.8 (ActionProperties<Action::ZOOM_FIT>): reset then force true so it always snaps to fit!
+    -- Snap cleanly to page width/fit, then immediately release sticky zoom-fit mode so manual pinch-zoom never bounces back!
     pcall(app.changeActionState, "zoom-fit", false)
     app.changeActionState("zoom-fit", true)
+    pcall(app.changeActionState, "zoom-fit", false)
     return true
   elseif cmd == "zoom_100" then
+    pcall(app.changeActionState, "zoom-fit", false)
     app.activateAction("zoom-100")
     return true
   elseif cmd == "zoom_in" then
+    pcall(app.changeActionState, "zoom-fit", false)
     app.activateAction("zoom-in")
     return true
   elseif cmd == "zoom_out" then
+    pcall(app.changeActionState, "zoom-fit", false)
     app.activateAction("zoom-out")
     return true
   elseif cmd == "restore_viewport" then
-    -- Zero-admin Scroll & Zoom Lock anchor restore: snap back any accidental pinch-zoom or page jump!
+    -- Zero-admin Scroll & Zoom Lock anchor restore: snap back accidental palm/finger pinch-zoom or page jump ONLY when Lock is ON.
+    -- First ensure sticky zoom-fit is cleared so manual zoom works cleanly once unlocked.
+    pcall(app.changeActionState, "zoom-fit", false)
     local targetZoom = tonumber(arg1)
     local targetPage = tonumber(arg2)
     if targetPage and targetPage >= 1 then

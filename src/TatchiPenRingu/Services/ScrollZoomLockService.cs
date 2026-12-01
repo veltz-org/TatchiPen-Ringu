@@ -28,6 +28,7 @@ public sealed class ScrollZoomLockService : IDisposable
     private double _lockedZoom;
     private int _lockedPage;
     private long _lastRestoreMs;
+    private CancellationTokenSource? _restoreCts;
 
     public bool IsLocked => _isLocked;
     public bool IsHardwareTouchTaskReady => _hardwareTasksInstalled;
@@ -109,6 +110,7 @@ public sealed class ScrollZoomLockService : IDisposable
         }
         else
         {
+            CancelPendingRestore();
             _lockedZoom = 0;
             _lockedPage = 0;
             if (_hardwareTasksInstalled || _hardwareTouchCurrentlyDisabled)
@@ -133,7 +135,8 @@ public sealed class ScrollZoomLockService : IDisposable
 
     /// <summary>
     /// Called by HID touchscreen event monitor (Zero-Admin Layer 2) when a finger/palm touch ends in Xournal++
-    /// while Lock is ON and hardware touch mute isn't active: immediately reverts any accidental pinch-zoom or page jump!
+    /// strictly while Pen Lock is ON and hardware touch mute isn't active.
+    /// Cancels immediately if Lock is turned OFF so zooming NEVER bounces back when unlocked!
     /// </summary>
     public async Task OnFingerTouchEndedInXournalAsync(IntPtr xournalHwnd)
     {
@@ -144,12 +147,33 @@ public sealed class ScrollZoomLockService : IDisposable
         if (now - _lastRestoreMs < 350) return;
         _lastRestoreMs = now;
 
-        // Small settle delay for GTK3 touch inertial scroll/zoom gesture completion
-        await Task.Delay(140).ConfigureAwait(false);
-        if (!_isLocked || !Win32.IsXournalWindow(Win32.GetForegroundWindow()))
-            return;
+        CancelPendingRestore();
+        var cts = new CancellationTokenSource();
+        _restoreCts = cts;
 
-        await _bridge.RestoreLockedViewportAsync(xournalHwnd, _lockedZoom, _lockedPage).ConfigureAwait(false);
+        try
+        {
+            // Wait briefly for GTK3 touch inertial scroll/zoom gesture completion; cancel immediately if unlocked!
+            await Task.Delay(140, cts.Token).ConfigureAwait(false);
+            if (cts.IsCancellationRequested || !_isLocked || _hardwareTouchCurrentlyDisabled || _lockedZoom <= 0.05)
+                return;
+            if (!Win32.IsXournalWindow(Win32.GetForegroundWindow()))
+                return;
+
+            await _bridge.RestoreLockedViewportAsync(xournalHwnd, _lockedZoom, _lockedPage).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private void CancelPendingRestore()
+    {
+        try
+        {
+            _restoreCts?.Cancel();
+            _restoreCts?.Dispose();
+            _restoreCts = null;
+        }
+        catch { }
     }
 
     public async Task OnForegroundChangedAsync(bool isXournalActive)

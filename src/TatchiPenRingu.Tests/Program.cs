@@ -22,24 +22,24 @@ internal static class Program
     [STAThread]
     private static int Main()
     {
-        Console.WriteLine("=== TatchiPen Ringu v1.4.0 Comprehensive Automated Test Suite ===");
+        Console.WriteLine("=== TatchiPen Ringu v1.5.0 Comprehensive Automated Test Suite ===");
 
-        // Strictly Stylus-Only, Wheel Theme Presets, Compact Keyboard & Security Tests
+        // Strictly Stylus-Only, Wheel Styles + Color Wheel, Nested Sub-Menus, Compact Keyboard & Security Tests
         Run("Stylus-Only: Strictly accepts PT_PEN & pen signature; rejects Mouse & Finger Touch", TestStrictlyStylusOnlyFiltering);
-        Run("Wheel Style: Icon Style preset matches app icon & all 5 themes + 3 segment styles resolve", TestWheelThemesAndSegmentStyles);
+        Run("Wheel Style & Color Wheel: All 5 styles resolve & unified Color Wheel accent applies across ALL styles + HSV round-trip", TestWheelStylesAndColorWheel);
         Run("HID Pen Coords: Exact normalized digitizer-to-screen rotation mapping (0/90/180/270 deg)", TestHidDigitizerRotationMapping);
         Run("Security: InputSanitizer validates URLs/apps/Xournal commands & blocks injection/interpreters", TestSecuritySanitizationAndHardening);
         Run("Security: AutoUpdateService pins HTTPS GitHub hosts, supports private API assets & blocks Zip-Slip", TestAutoUpdaterSecurityAndZipSlip);
         Run("Security: InputHookService runs ZERO always-on keyboard hook when ring is closed", TestNoAlwaysOnKeyboardHook);
         Run("TouchKeyboard: Rejects Docked keyboard rects & enforces Floating Compact preferences", TestTouchKeyboardPreferences);
 
-        // HID Raw Input First-Button & Configurable Stylus Trigger Tests
+        // HID Raw Input First-Button, Top Cap & Configurable Stylus Trigger Tests
         Run("HID Trigger: First Barrel HoverShortPress opens ring cleanly in Xournal++", TestHidHoverShortPressOpensRing);
         Run("HID Trigger: Tip contact during First Barrel press cancels hover trigger (preserves right-click/writing)", TestHidTipContactCancelsHoverTrigger);
         Run("HID Trigger: Back/Eraser button stays untouched when First Barrel is configured", TestHidBackButtonUntouchedByFirstButton);
         Run("HID Trigger: HoverHold arms timer, fires on hold, cancels on early release or tip contact", TestHidHoverHoldTrigger);
         Run("HID Trigger: HoverDoubleTap opens ring on quick double hover press", TestHidHoverDoubleTapTrigger);
-        Run("HID Trigger: BackEraserButton, BothButtons & custom auto-detected FirstButtonHidUsage", TestHidButtonModesAndCustomUsage);
+        Run("HID Trigger: BackEraserButton, TopCapButton, BothButtons & custom auto-detected FirstButtonHidUsage", TestHidButtonModesAndCustomUsage);
         Run("HID Trigger: Pressing trigger button while ring is open toggles it closed cleanly", TestHidToggleCloseWhenOpen);
 
         // Mouse & Legacy Double-Right-Click Trigger Tests
@@ -216,6 +216,13 @@ internal static class Program
         bothEng.OnHidPenSnapshot(in bothDown, true, false);
         Assert(bothEng.OnHidPenSnapshot(in bothUp, true, false).Kind == HidTriggerActionKind.OpenRing, "BothButtons opens ring");
 
+        // TopCapButton (tail / cap invert switch 0x3C)
+        var topEng = new StylusTriggerEngine { TriggerButton = StylusTriggerButton.TopCapButton };
+        var tDown = MakeSnap(1000, inRange: true, invert: true);
+        var tUp = MakeSnap(1110, inRange: true, invert: false);
+        topEng.OnHidPenSnapshot(in tDown, true, false);
+        Assert(topEng.OnHidPenSnapshot(in tUp, true, false).Kind == HidTriggerActionKind.OpenRing, "TopCapButton opens ring");
+
         // Custom auto-detected HID usage (e.g. 0x5A SecondaryBarrelSwitch as First Button)
         var customEng = new StylusTriggerEngine
         {
@@ -363,14 +370,18 @@ internal static class Program
 
         var mains = new List<(double X, double Y)> { (200, 100), (300, 200) };
         var subs = new List<(double X, double Y)> { (200, 35) };
+        var nestedSubs = new List<(double X, double Y)> { (200, 10) };
 
-        var hitSub = RingHitTester.HitTest(202, 37, 200, 200, 26, mains, 32, subs, 24);
+        var hitNested = RingHitTester.HitTest(201, 11, 200, 200, 26, mains, 32, subs, 24, nestedSubs, 22);
+        Assert(hitNested.Kind == RingHitTester.HitKind.NestedSubBubble && hitNested.Index == 0, "Nested Level-2 sub anchor priority failed");
+
+        var hitSub = RingHitTester.HitTest(202, 37, 200, 200, 26, mains, 32, subs, 24, nestedSubs, 22);
         Assert(hitSub.Kind == RingHitTester.HitKind.SubBubble && hitSub.Index == 0, "Sub anchor priority failed");
 
-        var hitMain = RingHitTester.HitTest(215, 110, 200, 200, 26, mains, 32, subs, 24);
+        var hitMain = RingHitTester.HitTest(215, 110, 200, 200, 26, mains, 32, subs, 24, nestedSubs, 22);
         Assert(hitMain.Kind == RingHitTester.HitKind.MainBubble && hitMain.Index == 0, "Main anchor hit failed");
 
-        var hitCenter = RingHitTester.HitTest(205, 205, 200, 200, 26, mains, 32, subs, 24);
+        var hitCenter = RingHitTester.HitTest(205, 205, 200, 200, 26, mains, 32, subs, 24, nestedSubs, 22);
         Assert(hitCenter.Kind == RingHitTester.HitKind.CenterClose, "Center anchor hit failed");
     }
 
@@ -420,12 +431,41 @@ internal static class Program
             }
         }
 
-        // Verify top-edge Pen sub-ring specifically rotates/flips away from top edge instead of stacking/squishing onto Y=minBound
-        var topCenter = RingGeometry.ClampRingCenter(640, 20, 0, 0, 1280, 768);
-        var topMains = Enumerable.Range(0, items.Count).Select(i => RingGeometry.GetMainSlotCenter(topCenter.X, topCenter.Y, i, items.Count)).ToList();
-        var topPenSubs = RingGeometry.GetSubRingCenters(topCenter.X, topCenter.Y, topMains[0].X, topMains[0].Y, items[0].SubItems.Count, 0, 0, 1280, 768, 1.0, topMains);
-        double avgSubY = topPenSubs.Average(p => p.Y);
-        Assert(avgSubY > topMains[0].Y - 10.0, $"Top-edge Pen sub-ring should fan sideways/inward below top edge, got avgY={avgSubY:F1} vs parentY={topMains[0].Y:F1}");
+        // Verify v1.5.0 concentric Level-1 & Level-2 sub-arcs stay strictly inside work area across DPIs (100%-200%) & wheel scales (0.80x-1.35x)
+        foreach (double ringScale in new[] { 0.80, 1.05, 1.35 })
+        {
+            double workW = 1280.0;
+            double workH = 768.0;
+            (double x, double y)[] edgeProbes = [(0, 0), (workW / 2, 0), (workW, 0), (0, workH / 2), (workW / 2, workH / 2), (workW, workH / 2), (0, workH), (workW, workH)];
+            foreach (var (tx, ty) in edgeProbes)
+            {
+                var c = RingGeometry.ClampRingCenter(tx, ty, 0, 0, workW, workH, RingGeometry.OuterRingExtent * ringScale);
+                for (int i = 0; i < items.Count; i++)
+                {
+                    if (items[i].SubItems.Count == 0) continue;
+                    double parentDeg = -90.0 + i * (360.0 / items.Count);
+                    var slots1 = RingGeometry.GetConcentricSubArcs(c.X, c.Y, parentDeg, items[i].SubItems.Count, depth: 1, 0, 0, workW, workH, ringScale, allowInnerFold: true);
+                    foreach (var s in slots1)
+                    {
+                        Assert(s.AnchorX >= 4.0 && s.AnchorX <= workW - 4.0, $"Concentric L1 X clipped at scale={ringScale} probe=({tx},{ty}) item={items[i].Id}");
+                        Assert(s.AnchorY >= 4.0 && s.AnchorY <= workH - 4.0, $"Concentric L1 Y clipped at scale={ringScale} probe=({tx},{ty}) item={items[i].Id}");
+                    }
+
+                    bool lvl1Inside = slots1.Any(s => s.IsInnerFold);
+                    for (int j = 0; j < items[i].SubItems.Count; j++)
+                    {
+                        var sub = items[i].SubItems[j];
+                        if (!sub.HasNestedSubItems) continue;
+                        var slots2 = RingGeometry.GetConcentricSubArcs(c.X, c.Y, slots1[j].CenterDeg, sub.SubItems.Count, depth: 2, 0, 0, workW, workH, ringScale, allowInnerFold: !lvl1Inside);
+                        foreach (var s2 in slots2)
+                        {
+                            Assert(s2.AnchorX >= 4.0 && s2.AnchorX <= workW - 4.0, $"Concentric L2 X clipped at scale={ringScale} probe=({tx},{ty}) sub={sub.Id}");
+                            Assert(s2.AnchorY >= 4.0 && s2.AnchorY <= workH - 4.0, $"Concentric L2 Y clipped at scale={ringScale} probe=({tx},{ty}) sub={sub.Id}");
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private static void TestDefaultLayoutIntegrity()
@@ -445,6 +485,7 @@ internal static class Program
         }
 
         var ids = new HashSet<string>();
+        int nestedGroupCount = 0;
         foreach (var item in items)
         {
             Assert(ids.Add(item.Id), $"Duplicate main ID: {item.Id}");
@@ -455,8 +496,20 @@ internal static class Program
                 var sp = sub.ResolveIconPath();
                 if (!string.IsNullOrEmpty(sp))
                     Assert(Geometry.Parse(sp) is not null, $"Invalid sub SVG path for {sub.Id}");
+                if (sub.HasNestedSubItems)
+                {
+                    nestedGroupCount++;
+                    foreach (var ns in sub.SubItems)
+                    {
+                        Assert(ids.Add(ns.Id), $"Duplicate nested sub ID: {ns.Id}");
+                        var nsp = ns.ResolveIconPath();
+                        if (!string.IsNullOrEmpty(nsp))
+                            Assert(Geometry.Parse(nsp) is not null, $"Invalid nested sub SVG path for {ns.Id}");
+                    }
+                }
             }
         }
+        Assert(nestedGroupCount >= 6, $"Expected >= 6 Level-2 nested sub-menu groups in compact default layout, got {nestedGroupCount}");
     }
 
     private static void TestRingLayoutStorePersistence()
@@ -476,6 +529,13 @@ internal static class Program
                 IconKey = "bolt",
                 Action = new RingAction { Kind = RingActionKind.CustomShortcut, Shortcut = "Ctrl+S" }
             });
+            items[0].SubItems[0].SubItems.Add(new RingSubItem
+            {
+                Id = "custom_nested_item",
+                Label = "Nested Purple",
+                SwatchHex = "#8B5CF6",
+                Action = new RingAction { Command = "pen_color", Arg1 = "0xff00ff" }
+            });
             RingLayoutStore.Save(items, path);
 
             var reloaded = RingLayoutStore.Load(path);
@@ -483,6 +543,7 @@ internal static class Program
             var reloadedGemini = reloaded.First(i => i.Id == "gemini");
             Assert(reloadedGemini.DirectAction.UrlOrApp == "https://gemini.google.com/app" && reloadedGemini.DirectAction.WindowMatch == "Google Gemini", "Edited Gemini OpenUrlOrApp must persist");
             Assert(reloaded[0].SubItems.Any(s => s.Id == "custom_sub_shortcut" && s.Action.Shortcut == "Ctrl+S"), "Custom sub-menu item must persist");
+            Assert(reloaded[0].SubItems[0].SubItems.Any(n => n.Id == "custom_nested_item" && n.Label == "Nested Purple"), "Level-2 nested sub-menu item must persist");
 
             var reset = RingLayoutStore.ResetToDefaults(path);
             Assert(reset[0].Label == "Pen" && reset.Count == 11, "Reset must restore all 11 defaults");
@@ -713,22 +774,34 @@ internal static class Program
         Assert(!Win32.IsStrictlyPenMessageExtraInfo(IntPtr.Zero), "Regular mouse ExtraInfo 0 MUST be rejected");
     }
 
-    private static void TestWheelThemesAndSegmentStyles()
+    private static void TestWheelStylesAndColorWheel()
     {
         var s = new AppSettings();
-        Assert(s.WheelTheme == WheelThemePreset.IconStyle, "Default theme must be IconStyle");
-        Assert(s.SegmentStyle == WheelSegmentStyle.SegmentedArcs, "Default segment style must be SegmentedArcs");
+        Assert(s.WheelStyle == WheelVisualStyle.ClassicSegmented, "Default wheel style must be ClassicSegmented");
+        Assert(s.WheelAccentColorHex == "#2574F5", "Default Color Wheel accent must be cobalt blue #2574F5");
 
-        var iconPal = s.ResolveWheelPalette();
-        Assert(iconPal.BaseHex == "#161B23" && iconPal.SegmentAccentHex == "#C8D3E0" && iconPal.ActiveHighlightHex == "#1E90FF",
-            "Icon Style preset must match matte charcoal, brushed silver, and electric blue");
-
-        foreach (WheelThemePreset preset in Enum.GetValues<WheelThemePreset>())
+        // Changing Color Wheel accent MUST propagate automatically across ALL 5 Wheel Styles
+        s.WheelAccentColorHex = "#10B981";
+        foreach (WheelVisualStyle style in Enum.GetValues<WheelVisualStyle>())
         {
-            AppSettings.ApplyPresetColorsToFields(s, preset);
+            s.WheelStyle = style;
             var p = s.ResolveWheelPalette();
-            Assert(InputSanitizer.IsValidHexColor(p.BaseHex) && InputSanitizer.IsValidHexColor(p.ActiveHighlightHex),
-                $"Theme preset {preset} must resolve valid hex colors");
+            Assert(InputSanitizer.IsValidHexColor(p.BaseHex), $"Style {style} BaseHex must be valid");
+            Assert(p.ActiveHighlightHex == "#10B981", $"Style {style} must inherit unified Color Wheel accent #10B981, got {p.ActiveHighlightHex}");
+        }
+
+        s.WheelStyle = WheelVisualStyle.IconStyle;
+        Assert(s.ResolveWheelPalette().AlternatingIconSegments, "IconStyle must enable alternating icon segments");
+
+        // HSV <-> RGB Color Wheel round-trip verification
+        string[] testHexes = ["#2574F5", "#10B981", "#F59E0B", "#F43F5E", "#8B5CF6", "#CBD5E1"];
+        foreach (var hex in testHexes)
+        {
+            var col = ActionRingWindow.ParseHex(hex, Colors.Blue);
+            var (h, sat, val) = ColorWheelControl.RgbToHsv(col);
+            var roundTrip = ColorWheelControl.HsvToRgb(h, sat, val);
+            Assert(Math.Abs(col.R - roundTrip.R) <= 2 && Math.Abs(col.G - roundTrip.G) <= 2 && Math.Abs(col.B - roundTrip.B) <= 2,
+                $"HSV round-trip mismatch for {hex}: got {ColorWheelControl.FormatHex(roundTrip)}");
         }
     }
 
@@ -816,10 +889,10 @@ internal static class Program
             Assert(reserved == 0 && type == 1 && count >= 6, $"ICO must be valid multi-size icon (>=6 frames), got type={type} count={count}");
         }
 
-        // 1. Instantiate redesigned 6-page Left-Rail MainWindow & verify every section renders cleanly
+        // 1. Instantiate responsive 6-page Left-Rail MainWindow & verify both standard (1140x790) and narrow (900x660) layouts
         var mainWin = new MainWindow(settings, items, hook, bridge, scrollLock, kb, updater);
-        mainWin.Width = 1120;
-        mainWin.Height = 780;
+        mainWin.Width = 1140;
+        mainWin.Height = 790;
         if (!string.IsNullOrWhiteSpace(snapDir))
         {
             mainWin.ShowActivated = false;
@@ -830,8 +903,18 @@ internal static class Program
             {
                 mainWin.SelectTab(t);
                 mainWin.UpdateLayout();
-                RenderFrameworkElementToPng(mainWin, Path.Combine(snapDir, $"main_page_{t}.png"), 1120, 780);
+                RenderFrameworkElementToPng(mainWin, Path.Combine(snapDir, $"main_page_{t}.png"), 1140, 790);
             }
+
+            // Narrow responsive test on Wheel Style + Color Wheel (Page 2) and Nested Ring Editor (Page 3)
+            mainWin.Width = 900;
+            mainWin.Height = 660;
+            mainWin.SelectTab(2);
+            mainWin.UpdateLayout();
+            RenderFrameworkElementToPng(mainWin, Path.Combine(snapDir, "main_page_2_narrow.png"), 900, 660);
+            mainWin.SelectTab(3);
+            mainWin.UpdateLayout();
+            RenderFrameworkElementToPng(mainWin, Path.Combine(snapDir, "main_page_3_narrow.png"), 900, 660);
         }
         else
         {
@@ -840,27 +923,44 @@ internal static class Program
         mainWin.AllowClose();
         mainWin.Close();
 
-        // 2. Render original Icon-Style Segmented Arcs wheel (center + top edge + corner) + High-Contrast Daylight wheel
+        // 2. Render Classic Segmented (with Level-1 + Level-2 nested concentric sub-arcs), Icon Style, Daylight & Corner Fold
         var ringWin = new ActionRingWindow(settings, items);
-        var state = new XournalState { Tool = "pen", PenColor = 0x1e90ff, PenSize = "medium", PageBg = "lined", BridgeResponded = true };
+        var state = new XournalState { Tool = "pen", PenColor = 0x2574f5, PenSize = "medium", PageBg = "lined", BridgeResponded = true };
 
-        ringWin.ShowAtScreenPoint(960, 580, state, scrollZoomLocked: false);
-        ringWin.ForceOpenSubRingForPreview(0); // Pen sub-ring
+        // Classic Segmented + Level-1 & Level-2 Nested Concentric Sub-Arcs (Pen -> Colors) + Single Center Label check
+        settings.WheelStyle = WheelVisualStyle.ClassicSegmented;
+        settings.WheelAccentColorHex = "#2574F5";
+        ringWin.ShowAtScreenPoint(960, 560, state, scrollZoomLocked: false);
+        ringWin.ForceOpenSubRingForPreview(parentIndex: 0, nestedSubIndex: 0);
+        ringWin.UpdateLayout();
+        Assert(!ringWin.IsTooltipPillVisible, "Single hover label rule: TooltipPill MUST stay hidden when center info circle is active!");
+        Assert(ringWin.CenterReadoutTitleText == "Black Pen", $"Expected center readout 'Black Pen', got '{ringWin.CenterReadoutTitleText}'");
+        if (!string.IsNullOrWhiteSpace(snapDir))
+            RenderRingCropToPng(ringWin, Path.Combine(snapDir, "wheel_classic_nested_pen.png"), ringWin.RingCenterX - 380, ringWin.RingCenterY - 380, 760, 760);
+
+        // Icon Style matching flat 2D vector app icon + Color Wheel accent check (Emerald #10B981)
+        settings.WheelStyle = WheelVisualStyle.IconStyle;
+        settings.WheelAccentColorHex = "#10B981";
+        ringWin.ShowAtScreenPoint(960, 560, state, scrollZoomLocked: false);
+        ringWin.ForceOpenSubRingForPreview(parentIndex: 2, nestedSubIndex: 3); // Rulers & Shapes -> Shapes
         ringWin.UpdateLayout();
         if (!string.IsNullOrWhiteSpace(snapDir))
-            RenderRingCropToPng(ringWin, Path.Combine(snapDir, "wheel_icon_style_pen.png"), ringWin.RingCenterX - 380, ringWin.RingCenterY - 380, 760, 760);
+            RenderRingCropToPng(ringWin, Path.Combine(snapDir, "wheel_icon_style_emerald.png"), ringWin.RingCenterX - 380, ringWin.RingCenterY - 380, 760, 760);
 
-        // High-Contrast Daylight theme check
-        AppSettings.ApplyPresetColorsToFields(settings, WheelThemePreset.HighContrastDaylight);
-        ringWin.ShowAtScreenPoint(960, 580, state, scrollZoomLocked: false);
-        ringWin.ForceOpenSubRingForPreview(2);
+        // Daylight High-Contrast with Cobalt Blue
+        settings.WheelStyle = WheelVisualStyle.DaylightHighContrast;
+        settings.WheelAccentColorHex = "#2574F5";
+        ringWin.ShowAtScreenPoint(960, 560, state, scrollZoomLocked: false);
+        ringWin.ForceOpenSubRingForPreview(parentIndex: 4, nestedSubIndex: 1); // Page & Paper -> Paper Style
         ringWin.UpdateLayout();
         if (!string.IsNullOrWhiteSpace(snapDir))
-            RenderRingCropToPng(ringWin, Path.Combine(snapDir, "wheel_daylight_rulers.png"), ringWin.RingCenterX - 380, ringWin.RingCenterY - 380, 760, 760);
+            RenderRingCropToPng(ringWin, Path.Combine(snapDir, "wheel_daylight_page.png"), ringWin.RingCenterX - 380, ringWin.RingCenterY - 380, 760, 760);
 
-        AppSettings.ApplyPresetColorsToFields(settings, WheelThemePreset.IconStyle);
+        // Top-right corner inward fold check (Classic Segmented)
+        settings.WheelStyle = WheelVisualStyle.ClassicSegmented;
+        settings.WheelAccentColorHex = "#2574F5";
         ringWin.ShowAtScreenPoint(1900, 30, state, scrollZoomLocked: false);
-        ringWin.ForceOpenSubRingForPreview(2); // Top-right corner Rulers & Shapes -> must fold cleanly inside!
+        ringWin.ForceOpenSubRingForPreview(parentIndex: 2); // Rulers & Shapes in tight top-right corner
         ringWin.UpdateLayout();
         if (!string.IsNullOrWhiteSpace(snapDir))
             RenderRingCropToPng(ringWin, Path.Combine(snapDir, "wheel_corner_tr.png"), Math.Max(0, ringWin.Width - 640), 0, 640, 560);
@@ -872,12 +972,16 @@ internal static class Program
 
     private static void RenderFrameworkElementToPng(FrameworkElement el, string outPath, int width, int height)
     {
+        el.Measure(new Size(width, height));
+        el.Arrange(new Rect(0, 0, width, height));
+        el.UpdateLayout();
+
         var rtb = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
         var dv = new DrawingVisual();
         using (var dc = dv.RenderOpen())
         {
             dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(11, 14, 20)), null, new Rect(0, 0, width, height));
-            var vb = new VisualBrush(el) { Stretch = Stretch.None };
+            var vb = new VisualBrush(el) { Stretch = Stretch.Uniform };
             dc.DrawRectangle(vb, null, new Rect(0, 0, width, height));
         }
         rtb.Render(dv);

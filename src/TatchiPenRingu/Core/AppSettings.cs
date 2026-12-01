@@ -15,49 +15,44 @@ public enum AppActivationMode
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum StylusTriggerButton
 {
-    FirstBarrelButton,   // Front/lower barrel button (default: HID 0x44 BarrelSwitch, or auto-detected usage)
-    BackEraserButton,    // Back/upper eraser button (HID 0x45 Eraser / 0x3C Invert / 0x5A SecondaryBarrel)
-    BothButtons,         // Both barrel buttons pressed together
-    AnyBarrelButton      // Either primary (0x44) or secondary (0x5A) barrel button
+    FirstBarrelButton,   // Front/lower side barrel button (default: HID 0x44 BarrelSwitch, or auto-detected usage)
+    BackEraserButton,    // Back/upper side barrel button (HID 0x45 Eraser / 0x5A SecondaryBarrel)
+    TopCapButton,        // Top/tail cap eraser button (HID 0x3C Invert / 0x45 Eraser, or auto-detected usage)
+    BothButtons,         // Both side barrel buttons pressed together
+    AnyBarrelButton      // Either primary (0x44) or secondary (0x5A) side barrel button
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum StylusTriggerGesture
 {
-    HoverShortPress,     // Default: short press & release while hovering (Tip=0); tip contact cancels so writing & barrel-click stay untouched
+    HoverShortPress,     // Default: short press & release while hovering (Tip=0); tip contact cancels so writing stays untouched
     HoverHold,           // Press & hold while hovering for HoldTriggerMs
-    HoverDoubleTap,      // Quickly double-tap the barrel button while hovering
+    HoverDoubleTap,      // Quickly double-tap the pen button while hovering
     DoubleRightClick     // Legacy deserialization alias (auto-migrated to HoverShortPress for strictly stylus-only operation)
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
-public enum WheelThemePreset
+public enum WheelVisualStyle
 {
-    IconStyle,            // Signature default: matte deep charcoal, brushed-silver segment accents, electric-blue active highlights
-    ObsidianGraphite,     // Ultra-high-contrast pitch graphite, crisp titanium silver, luminous sky blue
-    NordicSlate,          // Refined cool slate, satin platinum accents, cobalt indigo highlights
-    HighContrastDaylight, // Accessible light porcelain dial, charcoal ink, deep cobalt highlights for bright environments
-    Custom                // User-defined base, segment accent, and active highlight colors
-}
-
-[JsonConverter(typeof(JsonStringEnumConverter))]
-public enum WheelSegmentStyle
-{
-    SegmentedArcs,  // Signature machined segmented radial arcs with brushed-silver outer ticks (Icon Style)
-    SquircleTiles,  // Rounded squircle pads resting along a precision chassis ring
-    MinimalOpen     // Clean open radial medallions without an outer chassis band
+    ClassicSegmented,     // Default: clean dark segmented ring with outer arc accent, center info circle & crisp icons
+    IconStyle,            // Matches the flat 2D vector app icon: dark slate-navy base, matte light-gray & Color Wheel alternating segments
+    PrecisionTiles,       // Rounded squircle pads resting on a slim structural dial ring
+    DaylightHighContrast, // Accessible bright porcelain dial with dark charcoal ink & Color Wheel active accents
+    MinimalOpen           // Clean frameless open radial medallions with maximum canvas visibility
 }
 
 public readonly record struct WheelPalette(
     string BaseHex,
     string SurfaceHex,
+    string AltSegmentHex,
     string BevelHex,
     string SegmentAccentHex,
     string ActiveHighlightHex,
     string TextPrimaryHex,
     string TextSecondaryHex,
     string DividerHex,
-    bool IsLight);
+    bool IsLight,
+    bool AlternatingIconSegments);
 
 public sealed class AppSettings
 {
@@ -66,8 +61,9 @@ public sealed class AppSettings
     public bool TriggersEnabled { get; set; } = true;
     public StylusTriggerButton TriggerButton { get; set; } = StylusTriggerButton.FirstBarrelButton;
     public StylusTriggerGesture TriggerGesture { get; set; } = StylusTriggerGesture.HoverShortPress;
-    public ushort FirstButtonHidUsage { get; set; } = 0x44; // Default MPP 2.0 BarrelSwitch (auto-calibratable via Live Tester)
-    public bool EnableFallbackHotkey { get; set; } = true; // Ctrl+Alt+Space keyboard accessibility shortcut
+    public ushort FirstButtonHidUsage { get; set; } = 0x44; // Default MPP 2.0 Front Side BarrelSwitch
+    public ushort TopButtonHidUsage { get; set; } = 0x3C;   // Default MPP 2.0 Top/Tail Invert (or auto-detected)
+    public bool EnableFallbackHotkey { get; set; } = true;  // Ctrl+Alt+Space keyboard accessibility shortcut
     public bool AutoOpenCompactKeyboardOnText { get; set; } = true;
     public bool AutoCheckUpdatesOnStartup { get; set; } = true;
 
@@ -80,18 +76,13 @@ public sealed class AppSettings
     public int HoldTriggerMs { get; set; } = 220;
     public int DoubleTapWindowMs { get; set; } = 360;
     public int HoverHoldArmWindowMs { get; set; } = 480;
-    public int SubRingHoverDelayMs { get; set; } = 90;
+    public int SubRingHoverDelayMs { get; set; } = 85;
 
-    // Wheel Visual Customizations (Icon Style default)
-    public WheelThemePreset WheelTheme { get; set; } = WheelThemePreset.IconStyle;
-    public WheelSegmentStyle SegmentStyle { get; set; } = WheelSegmentStyle.SegmentedArcs;
-    public string WheelBaseHex { get; set; } = "#161B23";
-    public string WheelSegmentAccentHex { get; set; } = "#C8D3E0";
-    public string WheelActiveHighlightHex { get; set; } = "#1E90FF";
-    public string ThemeAccentHex { get; set; } = "#1E90FF";
+    // Wheel Visual Customizations — Unified Color Wheel Accent applies across ALL Wheel Styles automatically!
+    public WheelVisualStyle WheelStyle { get; set; } = WheelVisualStyle.ClassicSegmented;
+    public string WheelAccentColorHex { get; set; } = "#2574F5"; // Cobalt blue matching flat 2D vector icon
     public double RingScale { get; set; } = 1.05;
     public double RingOpacity { get; set; } = 0.97;
-    public bool ShowTooltips { get; set; } = true;
     public bool ShowCenterReadout { get; set; } = true;
     public bool ShowCompactLabels { get; set; } = false;
     public bool HighContrastBorders { get; set; } = false;
@@ -111,112 +102,75 @@ public sealed class AppSettings
 
     public WheelPalette ResolveWheelPalette()
     {
-        return WheelTheme switch
+        string accent = InputSanitizer.SanitizeHexColor(WheelAccentColorHex, "#2574F5");
+
+        return WheelStyle switch
         {
-            WheelThemePreset.ObsidianGraphite => new WheelPalette(
-                BaseHex: "#0D1017",
-                SurfaceHex: "#161C27",
-                BevelHex: "#4B596E",
-                SegmentAccentHex: "#E2E8F0",
-                ActiveHighlightHex: "#38BDF8",
+            WheelVisualStyle.IconStyle => new WheelPalette(
+                BaseHex: "#182232",            // Solid dark slate-navy matching flat 2D vector icon
+                SurfaceHex: "#212F45",
+                AltSegmentHex: "#2B3B54",
+                BevelHex: "#4E6280",
+                SegmentAccentHex: "#CBD5E1",   // Matte light gray outer arc
+                ActiveHighlightHex: accent,    // Unified Color Wheel accent (default cobalt blue #2574F5)
                 TextPrimaryHex: "#F8FAFC",
-                TextSecondaryHex: "#CBD5E1",
-                DividerHex: "#080B10",
-                IsLight: false),
+                TextSecondaryHex: "#C7D3E3",
+                DividerHex: "#101723",
+                IsLight: false,
+                AlternatingIconSegments: true),
 
-            WheelThemePreset.NordicSlate => new WheelPalette(
-                BaseHex: "#1D2533",
-                SurfaceHex: "#273144",
-                BevelHex: "#64748B",
-                SegmentAccentHex: "#DCE4EF",
-                ActiveHighlightHex: "#60A5FA",
+            WheelVisualStyle.PrecisionTiles => new WheelPalette(
+                BaseHex: "#141922",
+                SurfaceHex: "#1D2431",
+                AltSegmentHex: "#1D2431",
+                BevelHex: "#55647B",
+                SegmentAccentHex: "#C5D0DF",
+                ActiveHighlightHex: accent,
                 TextPrimaryHex: "#F8FAFC",
-                TextSecondaryHex: "#CBD5E1",
-                DividerHex: "#131924",
-                IsLight: false),
+                TextSecondaryHex: "#B8C6DA",
+                DividerHex: "#0B0F15",
+                IsLight: false,
+                AlternatingIconSegments: false),
 
-            WheelThemePreset.HighContrastDaylight => new WheelPalette(
-                BaseHex: "#F2F5FA",
+            WheelVisualStyle.DaylightHighContrast => new WheelPalette(
+                BaseHex: "#F1F5FA",
                 SurfaceHex: "#FFFFFF",
+                AltSegmentHex: "#E8EEF7",
                 BevelHex: "#64748B",
-                SegmentAccentHex: "#334155",
-                ActiveHighlightHex: "#005FCC",
+                SegmentAccentHex: "#475569",
+                ActiveHighlightHex: accent,
                 TextPrimaryHex: "#0F172A",
                 TextSecondaryHex: "#334155",
                 DividerHex: "#CBD5E1",
-                IsLight: true),
+                IsLight: true,
+                AlternatingIconSegments: false),
 
-            WheelThemePreset.Custom => BuildCustomPalette(),
-
-            _ => new WheelPalette( // IconStyle (matches app icon: matte deep charcoal + brushed silver + electric blue)
-                BaseHex: "#161B23",
-                SurfaceHex: "#1F2632",
-                BevelHex: "#556173",
-                SegmentAccentHex: "#C8D3E0",
-                ActiveHighlightHex: "#1E90FF",
+            WheelVisualStyle.MinimalOpen => new WheelPalette(
+                BaseHex: "#141922",
+                SurfaceHex: "#1B222F",
+                AltSegmentHex: "#1B222F",
+                BevelHex: "#55647B",
+                SegmentAccentHex: "#CBD5E1",
+                ActiveHighlightHex: accent,
                 TextPrimaryHex: "#F8FAFC",
-                TextSecondaryHex: "#B6C4D8",
+                TextSecondaryHex: "#C0CDE0",
                 DividerHex: "#0C1016",
-                IsLight: false)
+                IsLight: false,
+                AlternatingIconSegments: false),
+
+            _ => new WheelPalette( // ClassicSegmented (Default: clean dark segmented ring with outer arc accent & center info circle)
+                BaseHex: "#161B23",
+                SurfaceHex: "#202734",
+                AltSegmentHex: "#202734",
+                BevelHex: "#556276",
+                SegmentAccentHex: "#C8D3E0",
+                ActiveHighlightHex: accent,
+                TextPrimaryHex: "#F8FAFC",
+                TextSecondaryHex: "#B8C6DA",
+                DividerHex: "#0D1117",
+                IsLight: false,
+                AlternatingIconSegments: false)
         };
-    }
-
-    private WheelPalette BuildCustomPalette()
-    {
-        string baseHex = InputSanitizer.SanitizeHexColor(WheelBaseHex, "#161B23");
-        string segHex = InputSanitizer.SanitizeHexColor(WheelSegmentAccentHex, "#C8D3E0");
-        string actHex = InputSanitizer.SanitizeHexColor(WheelActiveHighlightHex, "#1E90FF");
-
-        bool isLight = EstimateLuminance(baseHex) > 0.52;
-        return new WheelPalette(
-            BaseHex: baseHex,
-            SurfaceHex: AdjustBrightness(baseHex, isLight ? 10 : 14),
-            BevelHex: segHex,
-            SegmentAccentHex: segHex,
-            ActiveHighlightHex: actHex,
-            TextPrimaryHex: isLight ? "#0F172A" : "#F8FAFC",
-            TextSecondaryHex: isLight ? "#334155" : "#B8C6DA",
-            DividerHex: isLight ? "#CBD5E1" : "#0B0E14",
-            IsLight: isLight);
-    }
-
-    public static void ApplyPresetColorsToFields(AppSettings settings, WheelThemePreset preset)
-    {
-        settings.WheelTheme = preset;
-        if (preset == WheelThemePreset.Custom) return;
-        var p = settings.ResolveWheelPalette();
-        settings.WheelBaseHex = p.BaseHex;
-        settings.WheelSegmentAccentHex = p.SegmentAccentHex;
-        settings.WheelActiveHighlightHex = p.ActiveHighlightHex;
-        settings.ThemeAccentHex = p.ActiveHighlightHex;
-    }
-
-    private static double EstimateLuminance(string hex)
-    {
-        try
-        {
-            var h = hex.TrimStart('#');
-            if (h.Length == 8) h = h[2..];
-            int r = Convert.ToInt32(h[..2], 16);
-            int g = Convert.ToInt32(h[2..4], 16);
-            int b = Convert.ToInt32(h[4..6], 16);
-            return (0.299 * r + 0.587 * g + 0.114 * b) / 255.0;
-        }
-        catch { return 0.1; }
-    }
-
-    private static string AdjustBrightness(string hex, int delta)
-    {
-        try
-        {
-            var h = hex.TrimStart('#');
-            if (h.Length == 8) h = h[2..];
-            int r = Math.Clamp(Convert.ToInt32(h[..2], 16) + delta, 0, 255);
-            int g = Math.Clamp(Convert.ToInt32(h[2..4], 16) + delta, 0, 255);
-            int b = Math.Clamp(Convert.ToInt32(h[4..6], 16) + delta, 0, 255);
-            return $"#{r:X2}{g:X2}{b:X2}";
-        }
-        catch { return "#1F2632"; }
     }
 
     public bool IsProcessAllowed(string? processName)
@@ -257,11 +211,11 @@ public sealed class AppSettings
                 loaded.AllowedProcessNames = ["xournalpp"];
             if (loaded.FirstButtonHidUsage == 0)
                 loaded.FirstButtonHidUsage = 0x44;
+            if (loaded.TopButtonHidUsage == 0)
+                loaded.TopButtonHidUsage = 0x3C;
             if (loaded.TriggerGesture == StylusTriggerGesture.DoubleRightClick)
                 loaded.TriggerGesture = StylusTriggerGesture.HoverShortPress;
-            loaded.WheelBaseHex = InputSanitizer.SanitizeHexColor(loaded.WheelBaseHex, "#161B23");
-            loaded.WheelSegmentAccentHex = InputSanitizer.SanitizeHexColor(loaded.WheelSegmentAccentHex, "#C8D3E0");
-            loaded.WheelActiveHighlightHex = InputSanitizer.SanitizeHexColor(loaded.WheelActiveHighlightHex, "#1E90FF");
+            loaded.WheelAccentColorHex = InputSanitizer.SanitizeHexColor(loaded.WheelAccentColorHex, "#2574F5");
             return loaded;
         }
         catch (Exception ex)

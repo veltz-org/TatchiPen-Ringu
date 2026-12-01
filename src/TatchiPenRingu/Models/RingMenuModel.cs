@@ -49,11 +49,14 @@ public sealed class RingSubItem
     public double SizeDotDiameter { get; set; }
     public string? AccentHex { get; set; }
     public RingAction Action { get; set; } = new();
+    public List<RingSubItem> SubItems { get; set; } = [];
     public string? ActiveMatchTool { get; set; }
     public int? ActiveMatchColor { get; set; }
     public string? ActiveMatchSize { get; set; }
     public string? ActiveMatchEraserType { get; set; }
     public string? ActiveMatchPageBg { get; set; }
+
+    public bool HasNestedSubItems => SubItems is { Count: > 0 };
 
     public string? ResolveIconPath()
     {
@@ -73,6 +76,7 @@ public sealed class RingSubItem
         SizeDotDiameter = SizeDotDiameter,
         AccentHex = AccentHex,
         Action = Action.Clone(),
+        SubItems = SubItems?.Select(s => s.Clone()).ToList() ?? [],
         ActiveMatchTool = ActiveMatchTool,
         ActiveMatchColor = ActiveMatchColor,
         ActiveMatchSize = ActiveMatchSize,
@@ -130,6 +134,182 @@ public static class RingGeometry
     public const double OuterRingExtent = MainRingRadius + (MainBubbleSize / 2.0) + 18.0;
 
     public readonly record struct Point2D(double X, double Y);
+
+    public readonly record struct SubArcSlot(
+        double CenterDeg,
+        double StartDeg,
+        double EndDeg,
+        double InnerR,
+        double OuterR,
+        double AnchorX,
+        double AnchorY,
+        bool IsInnerFold);
+
+    /// <summary>
+    /// Computes cohesive concentric segmented annular arc slots around the wheel center for Level-1 and
+    /// Level-2 nested sub-menus. Automatically glides along the open flank near screen edges or folds cleanly
+    /// into the center cavity near tight corners so not a single pixel clips off-screen at any DPI or scale.
+    /// </summary>
+    public static List<SubArcSlot> GetConcentricSubArcs(
+        double ringCenterX,
+        double ringCenterY,
+        double parentAngleDeg,
+        int subCount,
+        int depth,
+        double workLeft,
+        double workTop,
+        double workWidth,
+        double workHeight,
+        double scale = 1.0,
+        bool allowInnerFold = true)
+    {
+        var result = new List<SubArcSlot>(subCount);
+        if (subCount <= 0) return result;
+
+        double ringRadius = MainRingRadius * scale;
+        double bubbleSize = MainBubbleSize * scale;
+        double segOuterR = ringRadius + bubbleSize * 0.64;
+        double housingOuterR = segOuterR + 6.5 * scale;
+
+        double band1InnerR = housingOuterR + 7.5 * scale;
+        double band1OuterR = band1InnerR + 48.0 * scale;
+        double band2InnerR = band1OuterR + 6.5 * scale;
+        double band2OuterR = band2InnerR + 46.0 * scale;
+
+        double innerFoldInnerR = 30.0 * scale;
+        double innerFoldOuterR = Math.Max(innerFoldInnerR + 36.0 * scale, (ringRadius - bubbleSize * 0.56) - 6.0 * scale);
+
+        double pad = 8.0;
+        double minX = workLeft + pad;
+        double maxX = workLeft + workWidth - pad;
+        double minY = workTop + pad;
+        double maxY = workTop + workHeight - pad;
+
+        List<SubArcSlot>? best = null;
+        double bestScore = double.PositiveInfinity;
+
+        double MeasureClip(List<SubArcSlot> slots)
+        {
+            double clip = 0.0;
+            foreach (var s in slots)
+            {
+                double[] testAngles = [s.StartDeg, s.CenterDeg, s.EndDeg];
+                double[] testRadii = [s.InnerR, s.OuterR];
+                foreach (double a in testAngles)
+                {
+                    double rad = a * Math.PI / 180.0;
+                    double ca = Math.Cos(rad);
+                    double sa = Math.Sin(rad);
+                    foreach (double r in testRadii)
+                    {
+                        double px = ringCenterX + r * ca;
+                        double py = ringCenterY + r * sa;
+                        if (px < minX) clip += (minX - px);
+                        else if (px > maxX) clip += (px - maxX);
+                        if (py < minY) clip += (minY - py);
+                        else if (py > maxY) clip += (py - maxY);
+                    }
+                }
+            }
+            return clip;
+        }
+
+        void TryCandidate(double centerDeg, double innerR, double outerR, bool isInnerFold, double preferencePenalty)
+        {
+            var slots = BuildConcentricArcSlots(ringCenterX, ringCenterY, centerDeg, subCount, innerR, outerR, isInnerFold);
+            double clip = MeasureClip(slots);
+            double score = clip * 1000.0 + preferencePenalty;
+            if (score < bestScore)
+            {
+                bestScore = score;
+                best = slots;
+            }
+        }
+
+        double primaryInner = depth >= 2 ? band2InnerR : band1InnerR;
+        double primaryOuter = depth >= 2 ? band2OuterR : band1OuterR;
+
+        // Tier 1: Primary concentric outer arc directly aligned with parent or smoothly rotated along open flank (<= 78 deg)
+        double[] nearOffsets = [0, 12, -12, 24, -24, 38, -38, 52, -52, 66, -66, 78, -78];
+        foreach (double off in nearOffsets)
+        {
+            TryCandidate(parentAngleDeg + off, primaryInner, primaryOuter, isInnerFold: false, preferencePenalty: Math.Abs(off) * 0.42);
+        }
+
+        // Tier 2: Clean Inner-Cavity concentric band (tight corners or edge-blocked Level-2!)
+        // Always sits inside the already-clamped main wheel around the compact 'x' close button.
+        if (allowInnerFold && subCount <= 8)
+        {
+            double[] innerOffsets = [0, 22, -22, 48, -48, 90, -90, 180];
+            foreach (double off in innerOffsets)
+            {
+                TryCandidate(parentAngleDeg + off, innerFoldInnerR, innerFoldOuterR, isInnerFold: true, preferencePenalty: 36.0 + Math.Abs(off) * 0.15);
+            }
+        }
+
+        // Tier 3: Wider outer-flank rotation (for large sub-menus > 8 items or when inner cavity is already occupied)
+        double[] farOffsets = [94, -94, 112, -112, 132, -132, 154, -154, 180];
+        foreach (double off in farOffsets)
+        {
+            TryCandidate(parentAngleDeg + off, primaryInner, primaryOuter, isInnerFold: false, preferencePenalty: 52.0 + Math.Abs(off) * 0.35);
+        }
+
+        // If depth == 2 and Band 2 clipped everywhere while Band 1 is free (e.g. Level-1 folded inside), also try Band 1!
+        if (depth >= 2 && !allowInnerFold)
+        {
+            double[] band1Offsets = [0, 18, -18, 38, -38, 60, -60, 86, -86, 118, -118, 150, -150, 180];
+            foreach (double off in band1Offsets)
+            {
+                TryCandidate(parentAngleDeg + off, band1InnerR, band1OuterR, isInnerFold: false, preferencePenalty: 14.0 + Math.Abs(off) * 0.38);
+            }
+        }
+
+        return best ?? BuildConcentricArcSlots(ringCenterX, ringCenterY, parentAngleDeg, subCount, innerFoldInnerR, innerFoldOuterR, isInnerFold: true);
+    }
+
+    private static List<SubArcSlot> BuildConcentricArcSlots(
+        double cx,
+        double cy,
+        double centerDeg,
+        int count,
+        double innerR,
+        double outerR,
+        bool isInnerFold)
+    {
+        var list = new List<SubArcSlot>(count);
+        double midR = (innerR + outerR) * 0.5;
+        double gapDeg = isInnerFold ? (count >= 7 ? 2.6 : 3.4) : 1.8;
+
+        // Target comfortable stylus chord width (~46–54 DIPs on outer bands; full comfortable arc inside inner cavity)
+        double targetChord = isInnerFold ? 44.0 : 52.0;
+        double naturalStepDeg = (targetChord / Math.Max(30.0, midR)) * (180.0 / Math.PI);
+        double minStepDeg = isInnerFold ? 38.0 : 14.5;
+        double maxStepDeg = isInnerFold ? 56.0 : 24.0;
+        double stepDeg = Math.Clamp(naturalStepDeg, minStepDeg, maxStepDeg);
+
+        double maxTotalSpan = isInnerFold ? 354.0 : 228.0;
+        if (count * stepDeg > maxTotalSpan)
+            stepDeg = maxTotalSpan / count;
+
+        double totalSpan = count * stepDeg;
+        double startEdge = centerDeg - totalSpan * 0.5;
+
+        for (int i = 0; i < count; i++)
+        {
+            double slotStart = startEdge + i * stepDeg + gapDeg * 0.5;
+            double slotEnd = startEdge + (i + 1) * stepDeg - gapDeg * 0.5;
+            if (slotEnd <= slotStart + 1.0)
+                slotEnd = slotStart + 1.0;
+
+            double slotCenter = (slotStart + slotEnd) * 0.5;
+            double rad = slotCenter * Math.PI / 180.0;
+            double ax = cx + midR * Math.Cos(rad);
+            double ay = cy + midR * Math.Sin(rad);
+            list.Add(new SubArcSlot(slotCenter, slotStart, slotEnd, innerR, outerR, ax, ay, isInnerFold));
+        }
+
+        return list;
+    }
 
     public static Point2D ClampRingCenter(
         double desiredCenterX,

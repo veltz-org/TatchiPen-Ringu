@@ -52,14 +52,37 @@ public static class RingLayoutStore
                 return false;
             }
 
-            for (int j = 0; j < m.SubItems.Count; j++)
+            if (!ValidateSubItemsRecursive(m.SubItems, $"Slice '{m.Label}'", depth: 1, out var subErr))
             {
-                var s = m.SubItems[j];
-                if (!InputSanitizer.TryValidateRingAction(s.Action, out var subErr))
-                {
-                    error = $"Slice '{m.Label}' -> Sub-Item #{j + 1} ('{s.Label}'): {subErr}";
+                error = subErr;
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static bool ValidateSubItemsRecursive(List<RingSubItem>? list, string pathLabel, int depth, out string error)
+    {
+        error = "";
+        if (list is null) return true;
+        if (depth > 2)
+        {
+            error = $"{pathLabel}: Nested sub-menus support up to 2 levels cleanly.";
+            return false;
+        }
+
+        for (int j = 0; j < list.Count; j++)
+        {
+            var s = list[j];
+            if (!InputSanitizer.TryValidateRingAction(s.Action, out var subErr))
+            {
+                error = $"{pathLabel} -> Sub-Item #{j + 1} ('{s.Label}'): {subErr}";
+                return false;
+            }
+            if (s.SubItems is { Count: > 0 })
+            {
+                if (!ValidateSubItemsRecursive(s.SubItems, $"{pathLabel} -> '{s.Label}'", depth + 1, out error))
                     return false;
-                }
             }
         }
         return true;
@@ -71,18 +94,32 @@ public static class RingLayoutStore
         {
             m.Label = InputSanitizer.SanitizeLabel(m.Label, "Action", 36);
             m.SubLabel = string.IsNullOrWhiteSpace(m.SubLabel) ? null : InputSanitizer.SanitizeLabel(m.SubLabel, "", 48);
-            m.AccentHex = InputSanitizer.SanitizeHexColor(m.AccentHex, "#00C8A8");
+            m.AccentHex = InputSanitizer.SanitizeHexColor(m.AccentHex, "#2574F5");
             m.SubItems ??= [];
             SanitizeAction(m.DirectAction);
+            SanitizeSubItemsRecursive(m.SubItems, m.AccentHex, depth: 1);
+        }
+    }
 
-            foreach (var s in m.SubItems)
+    private static void SanitizeSubItemsRecursive(List<RingSubItem> list, string fallbackAccent, int depth)
+    {
+        foreach (var s in list)
+        {
+            s.Label = InputSanitizer.SanitizeLabel(s.Label, "Sub Action", 36);
+            if (!string.IsNullOrWhiteSpace(s.SwatchHex))
+                s.SwatchHex = InputSanitizer.SanitizeHexColor(s.SwatchHex, "#2574F5");
+            if (!string.IsNullOrWhiteSpace(s.AccentHex))
+                s.AccentHex = InputSanitizer.SanitizeHexColor(s.AccentHex, fallbackAccent);
+            SanitizeAction(s.Action);
+
+            s.SubItems ??= [];
+            if (depth >= 2)
             {
-                s.Label = InputSanitizer.SanitizeLabel(s.Label, "Sub Action", 36);
-                if (!string.IsNullOrWhiteSpace(s.SwatchHex))
-                    s.SwatchHex = InputSanitizer.SanitizeHexColor(s.SwatchHex, "#00C8A8");
-                if (!string.IsNullOrWhiteSpace(s.AccentHex))
-                    s.AccentHex = InputSanitizer.SanitizeHexColor(s.AccentHex, m.AccentHex);
-                SanitizeAction(s.Action);
+                s.SubItems.Clear(); // Cap cleanly at 2 nested sub-menu levels
+            }
+            else if (s.SubItems.Count > 0)
+            {
+                SanitizeSubItemsRecursive(s.SubItems, s.AccentHex ?? fallbackAccent, depth + 1);
             }
         }
     }

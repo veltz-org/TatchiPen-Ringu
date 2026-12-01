@@ -62,6 +62,7 @@ public sealed class StylusTriggerEngine
     public StylusTriggerButton TriggerButton { get; set; } = StylusTriggerButton.FirstBarrelButton;
     public StylusTriggerGesture TriggerGesture { get; set; } = StylusTriggerGesture.HoverShortPress;
     public ushort FirstButtonHidUsage { get; set; } = Win32.HID_USAGE_BARREL_SWITCH; // 0x44
+    public ushort TopButtonHidUsage { get; set; } = Win32.HID_USAGE_INVERT; // 0x3C / tail cap
 
     // Timing & movement thresholds
     public int HoverShortPressMaxMs { get; set; } = 420;
@@ -119,12 +120,22 @@ public sealed class StylusTriggerEngine
 
         bool backDown = FirstButtonHidUsage is Win32.HID_USAGE_ERASER or Win32.HID_USAGE_INVERT
             ? (snap.Barrel1Down || snap.Barrel2Down)
-            : (snap.EraserDown || snap.InvertDown || snap.Barrel2Down);
+            : (snap.EraserDown || snap.Barrel2Down);
+
+        bool topCapDown = TopButtonHidUsage switch
+        {
+            Win32.HID_USAGE_INVERT => snap.InvertDown || snap.EraserDown,
+            Win32.HID_USAGE_ERASER => snap.EraserDown || snap.InvertDown,
+            Win32.HID_USAGE_SECONDARY_BARREL => snap.Barrel2Down,
+            Win32.HID_USAGE_BARREL_SWITCH => snap.Barrel1Down,
+            _ => snap.HasUsage(TopButtonHidUsage)
+        };
 
         return TriggerButton switch
         {
             StylusTriggerButton.FirstBarrelButton => firstDown,
             StylusTriggerButton.BackEraserButton => backDown,
+            StylusTriggerButton.TopCapButton => topCapDown,
             StylusTriggerButton.BothButtons => firstDown && backDown,
             StylusTriggerButton.AnyBarrelButton => snap.Barrel1Down || snap.Barrel2Down,
             _ => firstDown

@@ -6,7 +6,7 @@ public static class AppPaths
 {
     public const string AppDisplayName = "TatchiPen Ringu";
     public const string AppInternalName = "TatchiPenRingu";
-    public const string CurrentVersion = "1.4.0";
+    public const string CurrentVersion = "1.5.0";
     public const string GitHubOwner = "veltz-org";
     public const string GitHubRepo = "TatchiPen-Ringu";
     public const string GitHubRepoUrl = $"https://github.com/{GitHubOwner}/{GitHubRepo}";

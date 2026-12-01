@@ -42,7 +42,7 @@ public struct Spring1D
 /// </summary>
 public static class RingHitTester
 {
-    public enum HitKind { None, CenterClose, MainBubble, SubBubble }
+    public enum HitKind { None, CenterClose, MainBubble, SubBubble, NestedSubBubble }
 
     public readonly record struct HitResult(HitKind Kind, int Index);
 
@@ -55,9 +55,30 @@ public static class RingHitTester
         IReadOnlyList<(double X, double Y)> mainAnchors,
         double mainHitRadius,
         IReadOnlyList<(double X, double Y)> subAnchors,
-        double subHitRadius)
+        double subHitRadius,
+        IReadOnlyList<(double X, double Y)>? nestedSubAnchors = null,
+        double nestedSubHitRadius = 0.0)
     {
-        // Priority 1: Open sub-ring anchors
+        // Priority 1: Open Level-2 nested sub-menu anchors
+        if (nestedSubAnchors is { Count: > 0 } && nestedSubHitRadius > 0)
+        {
+            int bestNested = -1;
+            double bestNestedDistSq = nestedSubHitRadius * nestedSubHitRadius;
+            for (int i = 0; i < nestedSubAnchors.Count; i++)
+            {
+                double dx = pointerX - nestedSubAnchors[i].X;
+                double dy = pointerY - nestedSubAnchors[i].Y;
+                double dSq = dx * dx + dy * dy;
+                if (dSq <= bestNestedDistSq)
+                {
+                    bestNestedDistSq = dSq;
+                    bestNested = i;
+                }
+            }
+            if (bestNested >= 0) return new HitResult(HitKind.NestedSubBubble, bestNested);
+        }
+
+        // Priority 2: Open Level-1 sub-ring anchors
         int bestSub = -1;
         double bestSubDistSq = subHitRadius * subHitRadius;
         for (int i = 0; i < subAnchors.Count; i++)
@@ -73,13 +94,13 @@ public static class RingHitTester
         }
         if (bestSub >= 0) return new HitResult(HitKind.SubBubble, bestSub);
 
-        // Priority 2: Center close hub
+        // Priority 3: Center close hub
         double cdx = pointerX - centerX;
         double cdy = pointerY - centerY;
         if ((cdx * cdx + cdy * cdy) <= centerHitRadius * centerHitRadius)
             return new HitResult(HitKind.CenterClose, -1);
 
-        // Priority 3: Main ring anchors
+        // Priority 4: Main ring anchors
         int bestMain = -1;
         double bestMainDistSq = mainHitRadius * mainHitRadius;
         for (int i = 0; i < mainAnchors.Count; i++)

@@ -114,6 +114,9 @@ public sealed class InputHookService : IDisposable
         _triggerEngine.FirstButtonHidUsage = _settings.FirstButtonHidUsage == 0
             ? Win32.HID_USAGE_BARREL_SWITCH
             : _settings.FirstButtonHidUsage;
+        _triggerEngine.TopButtonHidUsage = _settings.TopButtonHidUsage == 0
+            ? Win32.HID_USAGE_INVERT
+            : _settings.TopButtonHidUsage;
         _triggerEngine.HoverShortPressMaxMs = Math.Clamp(_settings.HoverShortPressMaxMs, 150, 900);
         _triggerEngine.HoldTriggerMs = Math.Clamp(_settings.HoldTriggerMs, 120, 700);
         _triggerEngine.DoubleTapWindowMs = Math.Clamp(_settings.DoubleTapWindowMs, 200, 600);
@@ -392,6 +395,9 @@ public sealed class InputHookService : IDisposable
 
     private void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs e)
     {
+        // Ignore routine AC/battery StatusChange events so plugging/unplugging power never disrupts Pen Lock!
+        if (e.Mode != PowerModes.Suspend) return;
+
         AppLogger.Info($"PowerModeChanged: {e.Mode}");
         _triggerEngine.Reset();
         _dispatcher.BeginInvoke(() =>

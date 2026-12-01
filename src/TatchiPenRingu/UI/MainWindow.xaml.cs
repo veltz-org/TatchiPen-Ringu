@@ -29,6 +29,7 @@ public partial class MainWindow : Window
     private bool _allowRealClose;
     private bool _capturingMainShortcut;
     private bool _capturingSubShortcut;
+    private bool _capturingNestedSubShortcut;
     private bool _autoDetectingFirstButton;
     private int _activePageIndex;
     private int _lastLoggedHidMask = -1;
@@ -72,6 +73,8 @@ public partial class MainWindow : Window
 
         InitializeComponent();
         LoadWindowBrandingIcon();
+
+        WheelAccentColorPicker.ColorChanged += OnColorWheelChanged;
 
         VersionBadge.Text = $"v{AppPaths.CurrentVersion}";
         UpdateVersionLine.Text = $"Installed Version: v{AppPaths.CurrentVersion}  •  {AppPaths.CopyrightNotice}  •  {AppPaths.LicenseName}";
@@ -231,12 +234,12 @@ public partial class MainWindow : Window
         try
         {
             // Stylus Trigger (Page 1)
-            SelectComboByTag(CmbTriggerButton, _settings.TriggerButton.ToString());
+            HighlightActiveTriggerButtonCard();
             var activeGesture = _settings.TriggerGesture == StylusTriggerGesture.DoubleRightClick
                 ? StylusTriggerGesture.HoverShortPress
                 : _settings.TriggerGesture;
             SelectComboByTag(CmbTriggerGesture, activeGesture.ToString());
-            LblMappedFirstUsage.Text = Win32.FormatHidUsageName(_settings.FirstButtonHidUsage == 0 ? Win32.HID_USAGE_BARREL_SWITCH : _settings.FirstButtonHidUsage);
+            UpdateMappedButtonBadge();
 
             SldShortPressMax.Value = Math.Clamp(_settings.HoverShortPressMaxMs, 180, 800);
             SldHoldTrigger.Value = Math.Clamp(_settings.HoldTriggerMs, 120, 600);
@@ -244,12 +247,11 @@ public partial class MainWindow : Window
             SldSubDelay.Value = Math.Clamp(_settings.SubRingHoverDelayMs, 40, 260);
             ChkTriggersEnabled.IsChecked = _settings.TriggersEnabled;
 
-            // Wheel Style (Page 2)
-            SelectComboByTag(CmbSegmentStyle, _settings.SegmentStyle.ToString());
-            var pal = _settings.ResolveWheelPalette();
-            TxtWheelBaseHex.Text = _settings.WheelTheme == WheelThemePreset.Custom ? _settings.WheelBaseHex : pal.BaseHex;
-            TxtWheelSegmentHex.Text = _settings.WheelTheme == WheelThemePreset.Custom ? _settings.WheelSegmentAccentHex : pal.SegmentAccentHex;
-            TxtWheelActiveHex.Text = _settings.WheelTheme == WheelThemePreset.Custom ? _settings.WheelActiveHighlightHex : pal.ActiveHighlightHex;
+            // Wheel Style + Interactive Color Wheel (Page 2)
+            WheelAccentColorPicker.SetColorFromHex(_settings.WheelAccentColorHex, raiseEvent: false);
+            SldColorBrightness.Value = Math.Clamp(WheelAccentColorPicker.Brightness, 0.35, 1.0);
+            LblColorBrightness.Text = $"{(int)Math.Round(SldColorBrightness.Value * 100)}%";
+            SyncAccentSwatches(_settings.WheelAccentColorHex);
 
             SldRingScale.Value = Math.Clamp(_settings.RingScale, 0.80, 1.35);
             SldRingOpacity.Value = Math.Clamp(_settings.RingOpacity, 0.70, 1.00);
@@ -260,11 +262,10 @@ public partial class MainWindow : Window
             ChkShowCenterReadout.IsChecked = _settings.ShowCenterReadout;
             ChkShowCompactLabels.IsChecked = _settings.ShowCompactLabels;
             ChkHighContrastBorders.IsChecked = _settings.HighContrastBorders;
-            ChkShowTooltips.IsChecked = _settings.ShowTooltips;
             ChkMagneticPull.IsChecked = _settings.MagneticPullEnabled;
             ChkReducedMotion.IsChecked = _settings.ReducedMotion;
 
-            HighlightActiveThemePresetButton();
+            HighlightActiveWheelStyleCard();
 
             // General & Apps (Page 4)
             ChkStartWithWindows.IsChecked = StartupManager.IsEnabled();
@@ -327,11 +328,12 @@ public partial class MainWindow : Window
 
         string btnLabel = _settings.TriggerButton switch
         {
-            StylusTriggerButton.FirstBarrelButton => $"First Barrel ({Win32.FormatHidUsageName(_settings.FirstButtonHidUsage)})",
-            StylusTriggerButton.BackEraserButton => "Back / Eraser Button",
-            StylusTriggerButton.BothButtons => "Both Barrel Buttons",
-            StylusTriggerButton.AnyBarrelButton => "Any Barrel Button",
-            _ => "First Barrel Button"
+            StylusTriggerButton.FirstBarrelButton => $"Front Side ({Win32.FormatHidUsageName(_settings.FirstButtonHidUsage)})",
+            StylusTriggerButton.BackEraserButton => "Back Side / Eraser Button",
+            StylusTriggerButton.TopCapButton => $"Top / Cap ({Win32.FormatHidUsageName(_settings.TopButtonHidUsage)})",
+            StylusTriggerButton.BothButtons => "Both Side Buttons",
+            StylusTriggerButton.AnyBarrelButton => "Any Side Button",
+            _ => "Front Side Button"
         };
         string gestureLabel = _settings.TriggerGesture switch
         {
@@ -379,8 +381,8 @@ public partial class MainWindow : Window
         if (!string.IsNullOrWhiteSpace(_scrollLock.DetectedTouchScreenId))
         {
             TouchHardwareInfoText.Text = _scrollLock.IsHardwareTouchTaskReady
-                ? "Hardware finger-touch mute is configured (zero UAC prompts when toggling). Your stylus stays 100% active and finger touch auto-unlocks whenever you leave Xournal++, sleep, or exit."
-                : "Zero-Admin Wheel/Trackpad + Xournal++ Zoom/Page Anchor Lock works immediately out of the box. For full driver-level finger mute (keeping your stylus 100% active), run the optional 1-time UAC setup below.";
+                ? "Hardware finger-touch mute is configured (zero UAC prompts when toggling). Finger/palm scrolling & zooming are blocked cleanly with zero bounce-back while your stylus AND Xournal++ rulers (Setsquare & Compass) remain 100% active."
+                : "Zero-Admin Wheel/Trackpad + Xournal++ Zoom/Page Anchor Lock works out of the box. For full zero-bounce driver-level finger mute (keeping your stylus & Xournal++ rulers 100% active), run the optional 1-time UAC setup below.";
         }
 
         string startupState = StartupManager.IsEnabled() ? "Enabled" : "Disabled";
@@ -400,70 +402,78 @@ public partial class MainWindow : Window
     }
 
     // =========================================================================
-    // Wheel Visual Customizations Studio (Page 2)
+    // Wheel Visual Customizations Studio + Interactive Color Wheel (Page 2)
     // =========================================================================
-    private void PresetTheme_Click(object sender, RoutedEventArgs e)
+    private void WheelStyle_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button btn || btn.Tag is not string tag) return;
-        if (!Enum.TryParse<WheelThemePreset>(tag, out var preset)) return;
+        if (!Enum.TryParse<WheelVisualStyle>(tag, out var style)) return;
 
-        AppSettings.ApplyPresetColorsToFields(_settings, preset);
+        _settings.WheelStyle = style;
         _settings.Save();
 
-        _suppressUiEvents = true;
-        var pal = _settings.ResolveWheelPalette();
-        TxtWheelBaseHex.Text = pal.BaseHex;
-        TxtWheelSegmentHex.Text = pal.SegmentAccentHex;
-        TxtWheelActiveHex.Text = pal.ActiveHighlightHex;
-        _suppressUiEvents = false;
-
-        HighlightActiveThemePresetButton();
+        HighlightActiveWheelStyleCard();
         RenderStyleStudioPreview();
         RenderEditorPreview();
         SettingsChanged?.Invoke();
     }
 
-    private void WheelColorField_Changed(object sender, TextChangedEventArgs e)
+    private void OnColorWheelChanged(Color color, string hex)
     {
         if (_suppressUiEvents) return;
+        ApplyUnifiedAccentColor(hex, syncWheelControl: false);
+    }
 
-        string bHex = TxtWheelBaseHex.Text.Trim();
-        string sHex = TxtWheelSegmentHex.Text.Trim();
-        string aHex = TxtWheelActiveHex.Text.Trim();
-        if (!InputSanitizer.IsValidHexColor(bHex) || !InputSanitizer.IsValidHexColor(sHex) || !InputSanitizer.IsValidHexColor(aHex))
-            return;
+    private void QuickAccentSwatch_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn || btn.Tag is not string hex) return;
+        ApplyUnifiedAccentColor(hex, syncWheelControl: true);
+    }
 
-        _settings.WheelTheme = WheelThemePreset.Custom;
-        _settings.WheelBaseHex = bHex;
-        _settings.WheelSegmentAccentHex = sHex;
-        _settings.WheelActiveHighlightHex = aHex;
-        _settings.ThemeAccentHex = aHex;
+    private void ColorBrightness_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_suppressUiEvents || WheelAccentColorPicker is null || LblColorBrightness is null) return;
+        LblColorBrightness.Text = $"{(int)Math.Round(SldColorBrightness.Value * 100)}%";
+        WheelAccentColorPicker.SetBrightness(SldColorBrightness.Value, raiseEvent: true);
+    }
+
+    private void ApplyUnifiedAccentColor(string hex, bool syncWheelControl)
+    {
+        string cleanHex = InputSanitizer.SanitizeHexColor(hex, "#2574F5");
+        _settings.WheelAccentColorHex = cleanHex;
         _settings.Save();
 
-        HighlightActiveThemePresetButton();
+        if (syncWheelControl)
+        {
+            _suppressUiEvents = true;
+            WheelAccentColorPicker.SetColorFromHex(cleanHex, raiseEvent: false);
+            SldColorBrightness.Value = Math.Clamp(WheelAccentColorPicker.Brightness, 0.35, 1.0);
+            LblColorBrightness.Text = $"{(int)Math.Round(SldColorBrightness.Value * 100)}%";
+            _suppressUiEvents = false;
+        }
+
+        SyncAccentSwatches(cleanHex);
+        HighlightActiveWheelStyleCard();
         RenderStyleStudioPreview();
         RenderEditorPreview();
         SettingsChanged?.Invoke();
     }
 
-    private void SegmentStyle_Changed(object sender, SelectionChangedEventArgs e)
+    private void SyncAccentSwatches(string hex)
     {
-        if (_suppressUiEvents || CmbSegmentStyle is null) return;
-        if (CmbSegmentStyle.SelectedItem is ComboBoxItem ci && ci.Tag is string tag &&
-            Enum.TryParse<WheelSegmentStyle>(tag, out var style))
-        {
-            _settings.SegmentStyle = style;
-            _settings.Save();
-            RenderStyleStudioPreview();
-            RenderEditorPreview();
-            SettingsChanged?.Invoke();
-        }
+        var brush = new SolidColorBrush(ActionRingWindow.ParseHex(hex, Color.FromRgb(37, 116, 245)));
+        if (ActiveColorChip is not null) ActiveColorChip.Background = brush;
+        if (SwatchClassicAccent is not null) SwatchClassicAccent.Background = brush;
+        if (SwatchIconAccent is not null) SwatchIconAccent.Background = brush;
+        if (SwatchPrecisionAccent is not null) SwatchPrecisionAccent.Background = brush;
+        if (SwatchDaylightAccent is not null) SwatchDaylightAccent.Background = brush;
+        if (SwatchMinimalAccent is not null) SwatchMinimalAccent.Background = brush;
     }
 
     private void ResetWheelStyle_Click(object sender, RoutedEventArgs e)
     {
-        AppSettings.ApplyPresetColorsToFields(_settings, WheelThemePreset.IconStyle);
-        _settings.SegmentStyle = WheelSegmentStyle.SegmentedArcs;
+        _settings.WheelStyle = WheelVisualStyle.ClassicSegmented;
+        _settings.WheelAccentColorHex = "#2574F5";
         _settings.RingScale = 1.05;
         _settings.RingOpacity = 0.97;
         _settings.AnimationSpeed = 1.0;
@@ -472,46 +482,42 @@ public partial class MainWindow : Window
         _settings.ShowCenterReadout = true;
         _settings.ShowCompactLabels = false;
         _settings.HighContrastBorders = false;
-        _settings.ShowTooltips = true;
         _settings.ReducedMotion = false;
         _settings.Save();
         RefreshAllUi();
         SettingsChanged?.Invoke();
     }
 
-    private void HighlightActiveThemePresetButton()
+    private void HighlightActiveWheelStyleCard()
     {
-        (Button Btn, WheelThemePreset Preset)[] map =
+        if (BtnStyleClassic is null) return;
+        var accentCol = ActionRingWindow.ParseHex(_settings.WheelAccentColorHex, Color.FromRgb(37, 116, 245));
+
+        (Button Btn, WheelVisualStyle Style)[] map =
         [
-            (BtnPresetIconStyle, WheelThemePreset.IconStyle),
-            (BtnPresetObsidian, WheelThemePreset.ObsidianGraphite),
-            (BtnPresetNordic, WheelThemePreset.NordicSlate),
-            (BtnPresetDaylight, WheelThemePreset.HighContrastDaylight),
-            (BtnPresetCustom, WheelThemePreset.Custom)
+            (BtnStyleClassic, WheelVisualStyle.ClassicSegmented),
+            (BtnStyleIcon, WheelVisualStyle.IconStyle),
+            (BtnStylePrecision, WheelVisualStyle.PrecisionTiles),
+            (BtnStyleDaylight, WheelVisualStyle.DaylightHighContrast),
+            (BtnStyleMinimal, WheelVisualStyle.MinimalOpen)
         ];
 
-        foreach (var (btn, preset) in map)
+        foreach (var (btn, style) in map)
         {
-            bool active = _settings.WheelTheme == preset;
-            btn.BorderBrush = new SolidColorBrush(active ? Color.FromRgb(30, 144, 255) : Color.FromRgb(47, 61, 85));
+            bool active = _settings.WheelStyle == style;
+            btn.BorderBrush = new SolidColorBrush(active ? accentCol : Color.FromRgb(47, 61, 85));
             btn.Background = new SolidColorBrush(active ? Color.FromRgb(21, 41, 68) : Color.FromRgb(19, 25, 36));
         }
 
-        string presetName = _settings.WheelTheme switch
+        string styleName = _settings.WheelStyle switch
         {
-            WheelThemePreset.IconStyle => "Icon Style",
-            WheelThemePreset.ObsidianGraphite => "Obsidian Graphite",
-            WheelThemePreset.NordicSlate => "Nordic Slate",
-            WheelThemePreset.HighContrastDaylight => "High-Contrast Daylight",
-            _ => "Custom Theme"
-        };
-        string segName = _settings.SegmentStyle switch
-        {
-            WheelSegmentStyle.SegmentedArcs => "Segmented Arcs",
-            WheelSegmentStyle.SquircleTiles => "Squircle Tiles",
+            WheelVisualStyle.ClassicSegmented => "Classic Segmented",
+            WheelVisualStyle.IconStyle => "Icon Style",
+            WheelVisualStyle.PrecisionTiles => "Precision Tiles",
+            WheelVisualStyle.DaylightHighContrast => "Daylight High-Contrast",
             _ => "Minimal Open"
         };
-        LblActiveStyleSummary.Text = $"{presetName}  •  {segName}  •  {_settings.RingScale:0.00}x  •  {(int)Math.Round(_settings.RingOpacity * 100)}%";
+        LblActiveStyleSummary.Text = $"{styleName}  •  {_settings.RingScale:0.00}x  •  {(int)Math.Round(_settings.RingOpacity * 100)}%";
     }
 
     private void RenderStyleStudioPreview()
@@ -541,14 +547,17 @@ public partial class MainWindow : Window
 
         var pal = _settings.ResolveWheelPalette();
         var baseCol = ActionRingWindow.ParseHex(pal.BaseHex, Color.FromRgb(22, 27, 35));
-        var surfCol = ActionRingWindow.ParseHex(pal.SurfaceHex, Color.FromRgb(31, 38, 50));
+        var surfCol = ActionRingWindow.ParseHex(pal.SurfaceHex, Color.FromRgb(32, 39, 52));
+        var altCol = ActionRingWindow.ParseHex(pal.AltSegmentHex, surfCol);
         var segCol = ActionRingWindow.ParseHex(pal.SegmentAccentHex, Color.FromRgb(200, 211, 224));
-        var actCol = ActionRingWindow.ParseHex(pal.ActiveHighlightHex, Color.FromRgb(30, 144, 255));
+        var actCol = ActionRingWindow.ParseHex(pal.ActiveHighlightHex, Color.FromRgb(37, 116, 245));
         var txtCol = ActionRingWindow.ParseHex(pal.TextPrimaryHex, Colors.White);
 
         canvas.Opacity = Math.Clamp(_settings.RingOpacity, 0.70, 1.0);
 
-        if (_settings.SegmentStyle != WheelSegmentStyle.MinimalOpen)
+        bool segmented = _settings.WheelStyle is WheelVisualStyle.ClassicSegmented or WheelVisualStyle.IconStyle or WheelVisualStyle.DaylightHighContrast;
+
+        if (_settings.WheelStyle != WheelVisualStyle.MinimalOpen)
         {
             var housing = new CombinedGeometry(
                 GeometryCombineMode.Exclude,
@@ -572,6 +581,8 @@ public partial class MainWindow : Window
             var item = _workingLayout[i];
             var pt = RingGeometry.GetMainSlotCenter(cx, cy, i, count, r);
             bool sel = i == selectedIndex;
+            bool isAlt = pal.AlternatingIconSegments && (i % 2 == 1);
+            var nodeSurf = isAlt ? altCol : surfCol;
             bool isGemini = string.Equals(item.IconKey, "gemini", StringComparison.OrdinalIgnoreCase);
 
             var icon = new Path
@@ -588,7 +599,7 @@ public partial class MainWindow : Window
             };
 
             int cap = i;
-            if (_settings.SegmentStyle == WheelSegmentStyle.SegmentedArcs)
+            if (segmented)
             {
                 double midDeg = -90.0 + i * sliceDeg;
                 double sDeg = midDeg - (sliceDeg - gapDeg) * 0.5;
@@ -597,7 +608,7 @@ public partial class MainWindow : Window
                 var wedge = new Path
                 {
                     Data = ActionRingWindow.CreateAnnularArcGeometry(cx, cy, segInnerR, segOuterR, sDeg, eDeg),
-                    Fill = new SolidColorBrush(sel ? ActionRingWindow.BlendColor(surfCol, actCol, 0.34) : surfCol),
+                    Fill = new SolidColorBrush(sel ? ActionRingWindow.BlendColor(nodeSurf, actCol, 0.34) : nodeSurf),
                     Stroke = new SolidColorBrush(sel ? actCol : Color.FromArgb(_settings.HighContrastBorders ? (byte)225 : (byte)95, segCol.R, segCol.G, segCol.B)),
                     StrokeThickness = sel || _settings.HighContrastBorders ? 1.8 : 1.0,
                     Cursor = onSliceClick is not null ? Cursors.Hand : Cursors.Arrow,
@@ -606,10 +617,11 @@ public partial class MainWindow : Window
                 if (onSliceClick is not null) wedge.MouseLeftButtonDown += (_, _) => onSliceClick(cap);
                 canvas.Children.Add(wedge);
 
+                var tickColor = sel ? actCol : (isAlt ? Color.FromArgb(225, actCol.R, actCol.G, actCol.B) : Color.FromArgb(180, segCol.R, segCol.G, segCol.B));
                 var tick = new Path
                 {
                     Data = ActionRingWindow.CreateAnnularArcGeometry(cx, cy, segOuterR - 4 * previewScaleFactor, segOuterR, sDeg + 0.5, eDeg - 0.5),
-                    Fill = new SolidColorBrush(sel ? actCol : Color.FromArgb(180, segCol.R, segCol.G, segCol.B)),
+                    Fill = new SolidColorBrush(tickColor),
                     IsHitTestVisible = false
                 };
                 canvas.Children.Add(tick);
@@ -625,8 +637,8 @@ public partial class MainWindow : Window
                 {
                     Width = tileSz,
                     Height = tileSz,
-                    CornerRadius = new CornerRadius((_settings.SegmentStyle == WheelSegmentStyle.SquircleTiles ? 10 : 14) * previewScaleFactor),
-                    Background = new SolidColorBrush(sel ? ActionRingWindow.BlendColor(surfCol, actCol, 0.34) : surfCol),
+                    CornerRadius = new CornerRadius((_settings.WheelStyle == WheelVisualStyle.PrecisionTiles ? 10 : tileSz * 0.5) * previewScaleFactor),
+                    Background = new SolidColorBrush(sel ? ActionRingWindow.BlendColor(nodeSurf, actCol, 0.34) : nodeSurf),
                     BorderBrush = new SolidColorBrush(sel ? actCol : Color.FromArgb(_settings.HighContrastBorders ? (byte)225 : (byte)110, segCol.R, segCol.G, segCol.B)),
                     BorderThickness = new Thickness(sel || _settings.HighContrastBorders ? 2.0 : 1.1),
                     Cursor = onSliceClick is not null ? Cursors.Hand : Cursors.Arrow,
@@ -697,15 +709,54 @@ public partial class MainWindow : Window
     // =========================================================================
     // Live Stylus Trigger & Tester (Page 1)
     // =========================================================================
+    private void TriggerButtonCard_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn || btn.Tag is not string bTag) return;
+        if (!Enum.TryParse<StylusTriggerButton>(bTag, out var trig)) return;
+
+        _settings.TriggerButton = trig;
+        _settings.Save();
+        _inputHook.ApplySettings();
+        HighlightActiveTriggerButtonCard();
+        UpdateMappedButtonBadge();
+        SettingsChanged?.Invoke();
+        RefreshOverviewStatus();
+    }
+
+    private void HighlightActiveTriggerButtonCard()
+    {
+        if (BtnTrigFrontSide is null) return;
+        (Button Btn, StylusTriggerButton Trig)[] map =
+        [
+            (BtnTrigFrontSide, StylusTriggerButton.FirstBarrelButton),
+            (BtnTrigBackSide, StylusTriggerButton.BackEraserButton),
+            (BtnTrigTopCap, StylusTriggerButton.TopCapButton),
+            (BtnTrigBothSide, StylusTriggerButton.BothButtons)
+        ];
+
+        foreach (var (btn, trig) in map)
+        {
+            bool active = _settings.TriggerButton == trig;
+            btn.BorderBrush = new SolidColorBrush(active ? Color.FromRgb(37, 116, 245) : Color.FromRgb(47, 61, 85));
+            btn.Background = new SolidColorBrush(active ? Color.FromRgb(21, 41, 68) : Color.FromRgb(19, 25, 36));
+        }
+    }
+
+    private void UpdateMappedButtonBadge()
+    {
+        if (LblMappedFirstUsage is null) return;
+        LblMappedFirstUsage.Text = _settings.TriggerButton switch
+        {
+            StylusTriggerButton.TopCapButton => Win32.FormatHidUsageName(_settings.TopButtonHidUsage == 0 ? Win32.HID_USAGE_INVERT : _settings.TopButtonHidUsage),
+            StylusTriggerButton.BackEraserButton => "Eraser / Barrel 2 (0x45 / 0x5A)",
+            StylusTriggerButton.BothButtons => "Barrel 1 + Back Button",
+            _ => Win32.FormatHidUsageName(_settings.FirstButtonHidUsage == 0 ? Win32.HID_USAGE_BARREL_SWITCH : _settings.FirstButtonHidUsage)
+        };
+    }
+
     private void TriggerConfig_Changed(object sender, SelectionChangedEventArgs e)
     {
-        if (_suppressUiEvents || _settings is null || CmbTriggerButton is null || CmbTriggerGesture is null) return;
-
-        if (CmbTriggerButton.SelectedItem is ComboBoxItem bi && bi.Tag is string bTag &&
-            Enum.TryParse<StylusTriggerButton>(bTag, out var btn))
-        {
-            _settings.TriggerButton = btn;
-        }
+        if (_suppressUiEvents || _settings is null || CmbTriggerGesture is null) return;
 
         if (CmbTriggerGesture.SelectedItem is ComboBoxItem gi && gi.Tag is string gTag &&
             Enum.TryParse<StylusTriggerGesture>(gTag, out var gest))
@@ -754,11 +805,14 @@ public partial class MainWindow : Window
     private void ResetFirstUsage_Click(object sender, RoutedEventArgs e)
     {
         _autoDetectingFirstButton = false;
+        _settings.TriggerButton = StylusTriggerButton.FirstBarrelButton;
         _settings.FirstButtonHidUsage = Win32.HID_USAGE_BARREL_SWITCH;
+        _settings.TopButtonHidUsage = Win32.HID_USAGE_INVERT;
         _settings.Save();
         _inputHook.ApplySettings();
-        LblMappedFirstUsage.Text = Win32.FormatHidUsageName(_settings.FirstButtonHidUsage);
-        TxtAutoDetectHint.Text = "Reset First Button HID usage back to default Barrel 1 (0x44).";
+        HighlightActiveTriggerButtonCard();
+        UpdateMappedButtonBadge();
+        TxtAutoDetectHint.Text = "Reset to Front Side Button (Barrel 1, 0x44).";
         TxtAutoDetectHint.Foreground = PillIdleFg;
         UpdateLiveCaptureButtons();
         RefreshOverviewStatus();
@@ -832,22 +886,34 @@ public partial class MainWindow : Window
                     _autoDetectingFirstButton = false;
                     _inputHook.LiveTesterCaptureActive = false;
                     _inputHook.ResetState();
-                    _settings.FirstButtonHidUsage = detected;
-                    _settings.TriggerButton = StylusTriggerButton.FirstBarrelButton;
+
+                    if (detected == Win32.HID_USAGE_INVERT)
+                    {
+                        _settings.TopButtonHidUsage = detected;
+                        _settings.TriggerButton = StylusTriggerButton.TopCapButton;
+                    }
+                    else if (detected == Win32.HID_USAGE_ERASER || detected == Win32.HID_USAGE_SECONDARY_BARREL)
+                    {
+                        _settings.TriggerButton = StylusTriggerButton.BackEraserButton;
+                    }
+                    else
+                    {
+                        _settings.FirstButtonHidUsage = detected;
+                        _settings.TriggerButton = StylusTriggerButton.FirstBarrelButton;
+                    }
+
                     _settings.Save();
                     _inputHook.ApplySettings();
 
-                    _suppressUiEvents = true;
-                    SelectComboByTag(CmbTriggerButton, StylusTriggerButton.FirstBarrelButton.ToString());
-                    _suppressUiEvents = false;
+                    HighlightActiveTriggerButtonCard();
+                    UpdateMappedButtonBadge();
 
                     string name = Win32.FormatHidUsageName(detected);
-                    LblMappedFirstUsage.Text = name;
-                    TxtAutoDetectHint.Text = $"Detected & saved First Button as {name}.";
+                    TxtAutoDetectHint.Text = $"Detected & bound pen button: {name}.";
                     TxtAutoDetectHint.Foreground = PillActiveFg;
                     UpdateLiveCaptureButtons();
                     RefreshOverviewStatus();
-                    AppendTesterLog($"[AUTO-DETECTED] Mapped First Button → {name}");
+                    AppendTesterLog($"[AUTO-DETECTED] Bound Trigger → {_settings.TriggerButton} ({name})");
                 }
             }
 
@@ -895,19 +961,23 @@ public partial class MainWindow : Window
         {
             CmbMainActionKind.Items.Add(new ComboBoxItem { Content = label, Tag = kind });
             CmbSubActionKind.Items.Add(new ComboBoxItem { Content = label, Tag = kind });
+            CmbNestedSubActionKind.Items.Add(new ComboBoxItem { Content = label, Tag = kind });
         }
 
         CmbSubIcon.Items.Add(new ComboBoxItem { Content = "(None / Use Swatch or Dot)", Tag = "" });
+        CmbNestedSubIcon.Items.Add(new ComboBoxItem { Content = "(None / Use Swatch or Dot)", Tag = "" });
         foreach (var ic in IconLibrary.All)
         {
             CmbMainIcon.Items.Add(new ComboBoxItem { Content = ic.DisplayName, Tag = ic.Key });
             CmbSubIcon.Items.Add(new ComboBoxItem { Content = ic.DisplayName, Tag = ic.Key });
+            CmbNestedSubIcon.Items.Add(new ComboBoxItem { Content = ic.DisplayName, Tag = ic.Key });
         }
 
         foreach (var preset in XournalActionCatalog.All)
         {
             CmbMainXournalPreset.Items.Add(new ComboBoxItem { Content = preset.DisplayName, Tag = preset });
             CmbSubXournalPreset.Items.Add(new ComboBoxItem { Content = preset.DisplayName, Tag = preset });
+            CmbNestedSubXournalPreset.Items.Add(new ComboBoxItem { Content = preset.DisplayName, Tag = preset });
         }
     }
 
@@ -942,6 +1012,10 @@ public partial class MainWindow : Window
     private RingSubItem? SelectedSub =>
         SelectedMain is not null && SubItemsList.SelectedIndex >= 0 && SubItemsList.SelectedIndex < SelectedMain.SubItems.Count
             ? SelectedMain.SubItems[SubItemsList.SelectedIndex] : null;
+
+    private RingSubItem? SelectedNestedSub =>
+        SelectedSub is not null && NestedSubItemsList.SelectedIndex >= 0 && NestedSubItemsList.SelectedIndex < SelectedSub.SubItems.Count
+            ? SelectedSub.SubItems[NestedSubItemsList.SelectedIndex] : null;
 
     private void MainSlicesList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -985,7 +1059,11 @@ public partial class MainWindow : Window
         if (main is null) return;
 
         for (int i = 0; i < main.SubItems.Count; i++)
-            SubItemsList.Items.Add($"{i + 1}. {main.SubItems[i].Label}");
+        {
+            var s = main.SubItems[i];
+            string nestedTag = s.HasNestedSubItems ? $"  › ({s.SubItems.Count})" : "";
+            SubItemsList.Items.Add($"{i + 1}. {s.Label}{nestedTag}");
+        }
 
         if (main.SubItems.Count > 0)
         {
@@ -1003,6 +1081,7 @@ public partial class MainWindow : Window
             TxtSubSwatch.Text = "";
             TxtSubBadge.Text = "";
             TxtSubSizeDot.Text = "";
+            PopulateNestedSubItemsList(selectIndex: 0);
         }
     }
 
@@ -1018,6 +1097,7 @@ public partial class MainWindow : Window
         if (sub is null)
         {
             PanelSubInspector.IsEnabled = false;
+            PopulateNestedSubItemsList(selectIndex: 0);
             return;
         }
 
@@ -1038,6 +1118,91 @@ public partial class MainWindow : Window
             SelectComboByTag(CmbSubIcon, sub.IconKey ?? "");
             SelectXournalPreset(CmbSubXournalPreset, sub.Action.Command, sub.Action.Arg1);
             UpdateSubActionVisibility(sub.Action.Kind);
+            PopulateNestedSubItemsList(selectIndex: 0);
+        }
+        finally
+        {
+            _suppressUiEvents = prev;
+        }
+    }
+
+    private void PopulateNestedSubItemsList(int selectIndex)
+    {
+        var parentSub = SelectedSub;
+        NestedSubItemsList.Items.Clear();
+
+        if (parentSub is null)
+        {
+            CardNestedSubEditor.IsEnabled = false;
+            LblNestedSubHeader.Text = "LEVEL-2 NESTED SUB-MENU ITEMS";
+            PanelNestedSubInspector.IsEnabled = false;
+            ClearNestedSubFields();
+            return;
+        }
+
+        CardNestedSubEditor.IsEnabled = true;
+        LblNestedSubHeader.Text = $"LEVEL-2 NESTED ITEMS INSIDE '{parentSub.Label.ToUpperInvariant()}'";
+
+        for (int i = 0; i < parentSub.SubItems.Count; i++)
+            NestedSubItemsList.Items.Add($"{i + 1}. {parentSub.SubItems[i].Label}");
+
+        if (parentSub.SubItems.Count > 0)
+        {
+            NestedSubItemsList.SelectedIndex = Math.Clamp(selectIndex, 0, parentSub.SubItems.Count - 1);
+            PanelNestedSubInspector.IsEnabled = true;
+            LoadSelectedNestedSubIntoInspector();
+        }
+        else
+        {
+            PanelNestedSubInspector.IsEnabled = false;
+            ClearNestedSubFields();
+        }
+    }
+
+    private void ClearNestedSubFields()
+    {
+        TxtNestedSubLabel.Text = "";
+        TxtNestedSubShortcut.Text = "";
+        TxtNestedSubUrlOrApp.Text = "";
+        TxtNestedSubWindowMatch.Text = "";
+        TxtNestedSubSwatch.Text = "";
+        TxtNestedSubBadge.Text = "";
+        TxtNestedSubSizeDot.Text = "";
+    }
+
+    private void NestedSubItemsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressUiEvents) return;
+        LoadSelectedNestedSubIntoInspector();
+    }
+
+    private void LoadSelectedNestedSubIntoInspector()
+    {
+        var nested = SelectedNestedSub;
+        if (nested is null)
+        {
+            PanelNestedSubInspector.IsEnabled = false;
+            ClearNestedSubFields();
+            return;
+        }
+
+        bool prev = _suppressUiEvents;
+        _suppressUiEvents = true;
+        try
+        {
+            PanelNestedSubInspector.IsEnabled = true;
+            TxtNestedSubLabel.Text = nested.Label;
+            TxtNestedSubShortcut.Text = nested.Action.Shortcut;
+            TxtNestedSubUrlOrApp.Text = nested.Action.UrlOrApp;
+            TxtNestedSubWindowMatch.Text = nested.Action.WindowMatch;
+            TxtNestedSubSwatch.Text = nested.SwatchHex ?? "";
+            TxtNestedSubBadge.Text = nested.BadgeText ?? "";
+            TxtNestedSubSizeDot.Text = nested.SizeDotDiameter > 0 ? nested.SizeDotDiameter.ToString("0.#") : "";
+
+            SelectComboByTag(CmbNestedSubActionKind, nested.Action.Kind);
+            SelectComboByTag(CmbNestedSubIcon, nested.IconKey ?? "");
+            SelectXournalPreset(CmbNestedSubXournalPreset, nested.Action.Command, nested.Action.Arg1);
+            UpdateNestedSubActionVisibility(nested.Action.Kind);
         }
         finally
         {
@@ -1105,8 +1270,10 @@ public partial class MainWindow : Window
 
         int idx = SubItemsList.SelectedIndex;
         _suppressUiEvents = true;
-        SubItemsList.Items[idx] = $"{idx + 1}. {s.Label}";
+        string nestedTag = s.HasNestedSubItems ? $"  › ({s.SubItems.Count})" : "";
+        SubItemsList.Items[idx] = $"{idx + 1}. {s.Label}{nestedTag}";
         SubItemsList.SelectedIndex = idx;
+        LblNestedSubHeader.Text = $"LEVEL-2 NESTED ITEMS INSIDE '{s.Label.ToUpperInvariant()}'";
         _suppressUiEvents = false;
         RenderEditorPreview();
     }
@@ -1131,6 +1298,48 @@ public partial class MainWindow : Window
         }
     }
 
+    private void NestedSubField_Changed(object sender, EventArgs e)
+    {
+        if (_suppressUiEvents || SelectedNestedSub is null) return;
+        var ns = SelectedNestedSub;
+        ns.Label = string.IsNullOrWhiteSpace(TxtNestedSubLabel.Text) ? "Nested Action" : TxtNestedSubLabel.Text.Trim();
+        ns.Action.Shortcut = TxtNestedSubShortcut.Text.Trim();
+        ns.Action.UrlOrApp = TxtNestedSubUrlOrApp.Text.Trim();
+        ns.Action.WindowMatch = TxtNestedSubWindowMatch.Text.Trim();
+        ns.SwatchHex = string.IsNullOrWhiteSpace(TxtNestedSubSwatch.Text) ? null : TxtNestedSubSwatch.Text.Trim();
+        ns.BadgeText = string.IsNullOrWhiteSpace(TxtNestedSubBadge.Text) ? null : TxtNestedSubBadge.Text.Trim();
+        ns.SizeDotDiameter = double.TryParse(TxtNestedSubSizeDot.Text, out double d) && d > 0 ? Math.Clamp(d, 4, 24) : 0;
+
+        if (CmbNestedSubIcon.SelectedItem is ComboBoxItem ic && ic.Tag is string key)
+            ns.IconKey = string.IsNullOrWhiteSpace(key) ? null : key;
+
+        int idx = NestedSubItemsList.SelectedIndex;
+        _suppressUiEvents = true;
+        NestedSubItemsList.Items[idx] = $"{idx + 1}. {ns.Label}";
+        NestedSubItemsList.SelectedIndex = idx;
+        _suppressUiEvents = false;
+    }
+
+    private void NestedSubActionKind_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressUiEvents || SelectedNestedSub is null) return;
+        if (CmbNestedSubActionKind.SelectedItem is ComboBoxItem ci && ci.Tag is RingActionKind kind)
+        {
+            SelectedNestedSub.Action.Kind = kind;
+            UpdateNestedSubActionVisibility(kind);
+        }
+    }
+
+    private void NestedSubXournalPreset_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressUiEvents || SelectedNestedSub is null) return;
+        if (CmbNestedSubXournalPreset.SelectedItem is ComboBoxItem ci && ci.Tag is XournalActionPreset preset)
+        {
+            SelectedNestedSub.Action.Command = preset.Command;
+            SelectedNestedSub.Action.Arg1 = preset.Arg1;
+        }
+    }
+
     private void UpdateMainActionVisibility(RingActionKind kind)
     {
         PanelMainXournalPreset.Visibility = kind is RingActionKind.XournalCommand or RingActionKind.TextToolWithOptionalKeyboard
@@ -1148,6 +1357,16 @@ public partial class MainWindow : Window
         PanelSubShortcut.Visibility = kind == RingActionKind.CustomShortcut
             ? Visibility.Visible : Visibility.Collapsed;
         PanelSubUrlOrApp.Visibility = kind == RingActionKind.OpenUrlOrApp
+            ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void UpdateNestedSubActionVisibility(RingActionKind kind)
+    {
+        PanelNestedSubXournalPreset.Visibility = kind is RingActionKind.XournalCommand or RingActionKind.TextToolWithOptionalKeyboard
+            ? Visibility.Visible : Visibility.Collapsed;
+        PanelNestedSubShortcut.Visibility = kind == RingActionKind.CustomShortcut
+            ? Visibility.Visible : Visibility.Collapsed;
+        PanelNestedSubUrlOrApp.Visibility = kind == RingActionKind.OpenUrlOrApp
             ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -1251,6 +1470,57 @@ public partial class MainWindow : Window
         PopulateSubItemsList(Math.Min(i, main.SubItems.Count - 1));
     }
 
+    private void AddNestedSubItem_Click(object sender, RoutedEventArgs e)
+    {
+        var parentSub = SelectedSub;
+        if (parentSub is null) return;
+        if (parentSub.SubItems.Count >= 10)
+        {
+            EditorStatusText.Text = "Maximum 10 nested sub-items per sub-menu recommended.";
+            return;
+        }
+        parentSub.SubItems.Add(new RingSubItem
+        {
+            Id = "nsub_" + Guid.NewGuid().ToString("N")[..6],
+            Label = "New Nested Item",
+            IconKey = "bolt",
+            AccentHex = parentSub.AccentHex ?? _settings.WheelAccentColorHex,
+            Action = new RingAction { Kind = RingActionKind.XournalCommand, Command = "pen" }
+        });
+        int subIdx = SubItemsList.SelectedIndex;
+        PopulateSubItemsList(subIdx);
+        PopulateNestedSubItemsList(parentSub.SubItems.Count - 1);
+    }
+
+    private void MoveNestedSubUp_Click(object sender, RoutedEventArgs e)
+    {
+        var parentSub = SelectedSub;
+        int i = NestedSubItemsList.SelectedIndex;
+        if (parentSub is null || i <= 0) return;
+        (parentSub.SubItems[i - 1], parentSub.SubItems[i]) = (parentSub.SubItems[i], parentSub.SubItems[i - 1]);
+        PopulateNestedSubItemsList(i - 1);
+    }
+
+    private void MoveNestedSubDown_Click(object sender, RoutedEventArgs e)
+    {
+        var parentSub = SelectedSub;
+        int i = NestedSubItemsList.SelectedIndex;
+        if (parentSub is null || i < 0 || i >= parentSub.SubItems.Count - 1) return;
+        (parentSub.SubItems[i + 1], parentSub.SubItems[i]) = (parentSub.SubItems[i], parentSub.SubItems[i + 1]);
+        PopulateNestedSubItemsList(i + 1);
+    }
+
+    private void DeleteNestedSubItem_Click(object sender, RoutedEventArgs e)
+    {
+        var parentSub = SelectedSub;
+        int i = NestedSubItemsList.SelectedIndex;
+        if (parentSub is null || i < 0 || i >= parentSub.SubItems.Count) return;
+        parentSub.SubItems.RemoveAt(i);
+        int subIdx = SubItemsList.SelectedIndex;
+        PopulateSubItemsList(subIdx);
+        PopulateNestedSubItemsList(Math.Min(i, parentSub.SubItems.Count - 1));
+    }
+
     private void SaveLayout_Click(object sender, RoutedEventArgs e)
     {
         if (!RingLayoutStore.ValidateLayout(_workingLayout, out var validationError))
@@ -1286,6 +1556,7 @@ public partial class MainWindow : Window
     {
         _capturingMainShortcut = true;
         _capturingSubShortcut = false;
+        _capturingNestedSubShortcut = false;
         BtnCaptureMainShortcut.Content = "Press keys...";
     }
 
@@ -1293,12 +1564,21 @@ public partial class MainWindow : Window
     {
         _capturingSubShortcut = true;
         _capturingMainShortcut = false;
+        _capturingNestedSubShortcut = false;
         BtnCaptureSubShortcut.Content = "Press...";
+    }
+
+    private void CaptureNestedSubShortcut_Click(object sender, RoutedEventArgs e)
+    {
+        _capturingNestedSubShortcut = true;
+        _capturingMainShortcut = false;
+        _capturingSubShortcut = false;
+        BtnCaptureNestedSubShortcut.Content = "Press...";
     }
 
     private void OnWindowPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (!_capturingMainShortcut && !_capturingSubShortcut) return;
+        if (!_capturingMainShortcut && !_capturingSubShortcut && !_capturingNestedSubShortcut) return;
 
         Key k = e.Key == Key.System ? e.SystemKey : e.Key;
         if (k is Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift or Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin)
@@ -1326,6 +1606,12 @@ public partial class MainWindow : Window
             BtnCaptureSubShortcut.Content = "Record";
             TxtSubShortcut.Text = chord;
         }
+        else if (_capturingNestedSubShortcut)
+        {
+            _capturingNestedSubShortcut = false;
+            BtnCaptureNestedSubShortcut.Content = "Record";
+            TxtNestedSubShortcut.Text = chord;
+        }
     }
 
     private static string FormatKeyName(Key k)
@@ -1350,7 +1636,7 @@ public partial class MainWindow : Window
         _settings.HoverHoldArmWindowMs = (int)Math.Round(SldHoverArm.Value);
         _settings.SubRingHoverDelayMs = (int)Math.Round(SldSubDelay.Value);
         UpdateSliderLabels();
-        HighlightActiveThemePresetButton();
+        HighlightActiveWheelStyleCard();
         RenderStyleStudioPreview();
         _settings.Save();
         _inputHook.ApplySettings();
@@ -1365,7 +1651,6 @@ public partial class MainWindow : Window
         _settings.ShowCompactLabels = ChkShowCompactLabels.IsChecked == true;
         _settings.HighContrastBorders = ChkHighContrastBorders.IsChecked == true;
         _settings.MagneticPullEnabled = ChkMagneticPull.IsChecked == true;
-        _settings.ShowTooltips = ChkShowTooltips.IsChecked == true;
         _settings.ReducedMotion = ChkReducedMotion.IsChecked == true;
         _settings.TriggersEnabled = ChkTriggersEnabled.IsChecked == true;
         _settings.StartWithWindows = ChkStartWithWindows.IsChecked == true;
