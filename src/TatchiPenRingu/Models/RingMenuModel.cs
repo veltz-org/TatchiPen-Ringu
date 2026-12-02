@@ -18,7 +18,10 @@ public enum RingActionKind
 public sealed class RingAction
 {
     public const string DefaultGeminiHomeworkPrompt =
-        "Sync my latest Xournal++ files from Google Drive to the right place, look at what I wrote, tell me if I did it right or wrong, and explain step-by-step how to solve or finish it.";
+        "Look at my latest Xournal++ note/PDF that was just saved and synced to Google Drive in my Xournal folder. " +
+        "Read every page carefully—both the printed or pasted questions and everything I wrote or sketched by hand. " +
+        "First, tell me which question(s) I worked on and whether each step I wrote is right or wrong, pointing out the exact line or step if there is a mistake (such as a sign error, formula mistake, or missing step). " +
+        "Then guide me step-by-step with clear hints, structure, and questions so I can solve or finish the rest myself—do NOT give me the final answer, and do NOT move or reorganize the file in Drive.";
 
     public RingActionKind Kind { get; set; } = RingActionKind.XournalCommand;
     public string Command { get; set; } = "";
@@ -30,9 +33,11 @@ public sealed class RingAction
     public bool ForceCompactKeyboard { get; set; }
     public bool KeepWheelOpen { get; set; }
 
-    // Smart Gemini AI Homework Helper fields (editable per button in Ring Editor)
+    // Smart Gemini AI Helper Pipeline fields (editable per button in Ring Editor & Settings)
     public bool SaveBeforeGemini { get; set; } = true;
     public string GeminiShortcut { get; set; } = "Alt+G";
+    public bool GeminiStartNewChat { get; set; } = true;
+    public string GeminiNewChatShortcut { get; set; } = "Ctrl+Shift+O";
     public string GeminiPrompt { get; set; } = DefaultGeminiHomeworkPrompt;
     public bool GeminiAutoSend { get; set; } = false;
     public int GeminiSaveDelayMs { get; set; } = 480;
@@ -51,6 +56,8 @@ public sealed class RingAction
         KeepWheelOpen = KeepWheelOpen,
         SaveBeforeGemini = SaveBeforeGemini,
         GeminiShortcut = GeminiShortcut,
+        GeminiStartNewChat = GeminiStartNewChat,
+        GeminiNewChatShortcut = GeminiNewChatShortcut,
         GeminiPrompt = GeminiPrompt,
         GeminiAutoSend = GeminiAutoSend,
         GeminiSaveDelayMs = GeminiSaveDelayMs,
@@ -73,15 +80,24 @@ public sealed class RingSubItem
     public string? ActiveMatchTool { get; set; }
     public int? ActiveMatchColor { get; set; }
     public string? ActiveMatchSize { get; set; }
+    public string? ActiveMatchSizeTool { get; set; }
     public string? ActiveMatchEraserType { get; set; }
     public string? ActiveMatchPageBg { get; set; }
+    public string? ActiveMatchLineStyle { get; set; }
+    public string? ActiveMatchDrawingType { get; set; }
+    public string? ActiveMatchToggle { get; set; }
 
     public bool HasNestedSubItems => SubItems is { Count: > 0 };
 
-    public string? ResolveIconPath()
+    public string? ResolveIconPath(bool useRealAppIcons = false)
     {
-        if (!string.IsNullOrWhiteSpace(IconKey) && IconLibrary.TryGetPath(IconKey, out var path))
-            return path;
+        if (!string.IsNullOrWhiteSpace(IconKey))
+        {
+            if (useRealAppIcons && IconLibrary.TryGetRealAppPath(IconKey, out var realPath))
+                return realPath;
+            if (IconLibrary.TryGetPath(IconKey, out var path))
+                return path;
+        }
         return IconPath;
     }
 
@@ -100,8 +116,12 @@ public sealed class RingSubItem
         ActiveMatchTool = ActiveMatchTool,
         ActiveMatchColor = ActiveMatchColor,
         ActiveMatchSize = ActiveMatchSize,
+        ActiveMatchSizeTool = ActiveMatchSizeTool,
         ActiveMatchEraserType = ActiveMatchEraserType,
-        ActiveMatchPageBg = ActiveMatchPageBg
+        ActiveMatchPageBg = ActiveMatchPageBg,
+        ActiveMatchLineStyle = ActiveMatchLineStyle,
+        ActiveMatchDrawingType = ActiveMatchDrawingType,
+        ActiveMatchToggle = ActiveMatchToggle
     };
 }
 
@@ -112,16 +132,22 @@ public sealed class RingMainItem
     public string? SubLabel { get; set; }
     public string IconKey { get; set; } = "pen";
     public string? IconPath { get; set; }
-    public string AccentHex { get; set; } = "#00C8A8";
+    public string AccentHex { get; set; } = "#4C9AFF";
     public RingAction DirectAction { get; set; } = new();
     public List<RingSubItem> SubItems { get; set; } = [];
     public string? ActiveMatchTool { get; set; }
+    public string? ActiveMatchDrawingType { get; set; }
     public bool IsScrollLockSlot { get; set; }
 
-    public string ResolveIconPath()
+    public string ResolveIconPath(bool useRealAppIcons = false)
     {
-        if (!string.IsNullOrWhiteSpace(IconKey) && IconLibrary.TryGetPath(IconKey, out var path))
-            return path;
+        if (!string.IsNullOrWhiteSpace(IconKey))
+        {
+            if (useRealAppIcons && IconLibrary.TryGetRealAppPath(IconKey, out var realPath))
+                return realPath;
+            if (IconLibrary.TryGetPath(IconKey, out var path))
+                return path;
+        }
         return !string.IsNullOrWhiteSpace(IconPath) ? IconPath : IconLibrary.GetPath("pen");
     }
 
@@ -136,6 +162,7 @@ public sealed class RingMainItem
         DirectAction = DirectAction.Clone(),
         SubItems = SubItems.Select(s => s.Clone()).ToList(),
         ActiveMatchTool = ActiveMatchTool,
+        ActiveMatchDrawingType = ActiveMatchDrawingType,
         IsScrollLockSlot = IsScrollLockSlot
     };
 }

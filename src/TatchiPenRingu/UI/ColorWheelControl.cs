@@ -30,6 +30,7 @@ public sealed class ColorWheelControl : Grid
     private int? _activeTouchId;
 
     public event Action<Color, string>? ColorChanged;
+    public event Action<Color, string>? ColorCommitted;
 
     public Color SelectedColor => HsvToRgb(_hueDeg, _saturation, _brightness);
     public string SelectedHex => FormatHex(SelectedColor);
@@ -163,6 +164,7 @@ public sealed class ColorWheelControl : Grid
         {
             _isStylusDragging = false;
             ReleaseStylusCapture();
+            ColorCommitted?.Invoke(SelectedColor, SelectedHex);
             e.Handled = true;
         }
     }
@@ -194,6 +196,7 @@ public sealed class ColorWheelControl : Grid
         {
             _activeTouchId = null;
             ReleaseTouchCapture(e.TouchDevice);
+            ColorCommitted?.Invoke(SelectedColor, SelectedHex);
             e.Handled = true;
         }
     }
@@ -226,6 +229,7 @@ public sealed class ColorWheelControl : Grid
         {
             _isMouseDragging = false;
             ReleaseMouseCapture();
+            ColorCommitted?.Invoke(SelectedColor, SelectedHex);
             e.Handled = true;
         }
     }
@@ -235,6 +239,7 @@ public sealed class ColorWheelControl : Grid
         double w = ActualWidth > 10 ? ActualWidth : Width;
         double h = ActualHeight > 10 ? ActualHeight : Height;
         UpdateFromPoint(new Point(normX * w, normY * h));
+        ColorCommitted?.Invoke(SelectedColor, SelectedHex);
     }
 
     private void UpdateFromPoint(Point pt)

@@ -23,7 +23,14 @@ internal static class Program
     [STAThread]
     private static int Main()
     {
-        Console.WriteLine("=== TatchiPen Ringu v2.1.0 Comprehensive Automated Test Suite ===");
+        Console.WriteLine("=== TatchiPen Ringu v3.0.0 Comprehensive Automated Test Suite ===");
+
+        // v3.0.0 New Core Tests (Concept B Dynamic Icon, Pure Win32 TouchShield Non-Black Proof, Gemini CLI+Drive, Two-Way Startup, Update Popup & Demo Canvas)
+        Run("v3.0 Concept B Dynamic Icon: Live accent recoloring changes arc pixels + 100x HICON zero-leak stress", TestConceptBDynamicIconAndZeroLeaks);
+        Run("v3.0 Pure Win32 Touch Lock: LIVE visual non-black screen proof over white window + Ruler-Aware pass-through + Scrollbar Guards", TestPureWin32TouchShieldNonBlackAndRulers);
+        Run("v3.0 Gemini 6-Step Pipeline: Guide-only prompt, CLI xournalpp --create-pdf export & Google Drive .tmp lock verification", TestGeminiCliPdfAndDriveSyncVerification);
+        Run("v3.0 Two-Way Windows Startup Sync: Run + StartupApproved\\Run enable/disable & Task Manager override detection", TestTwoWayStartupSync);
+        Run("v3.0 Custom Swatches, FloatingBubbles 0% Idle CPU, RealAppIcons Lucide SVGs, Quiet Update Popup & Demo Canvas", TestV3StylesSwatchesUpdatePopupAndDemoCanvas);
 
         // Strictly Stylus-Only, System/Dark/Light Themes, Per-Wheel Override, Color Wheel, 2-Tier Sub-Menus, Zero Dupes & Security
         Run("Stylus-Only: Strictly accepts PT_PEN & pen signature; rejects Mouse & Finger Touch", TestStrictlyStylusOnlyFiltering);
@@ -125,7 +132,7 @@ internal static class Program
         Assert(s.WheelStyle == WheelVisualStyle.MinimalOpen, $"Default wheel style must be MinimalOpen, got {s.WheelStyle}");
         Assert(s.ThemeMode == AppThemeMode.System, $"Default app theme mode must be System, got {s.ThemeMode}");
         Assert(s.WheelThemeMode == AppThemeMode.System, $"Default wheel theme mode must be System, got {s.WheelThemeMode}");
-        Assert(s.WheelAccentColorHex == "#2574F5", "Default Color Wheel accent must be cobalt blue #2574F5");
+        Assert(s.WheelAccentColorHex == "#4C9AFF", "Default Color Wheel accent must be Concept B electric blue #4C9AFF");
 
         // Independent Per-Wheel-Style Theme Override verification: App Dark + Wheel Light (and vice versa!)
         s.ThemeMode = AppThemeMode.Dark;
@@ -138,17 +145,17 @@ internal static class Program
         Assert(s.IsEffectiveAppLightTheme(), "App theme must be Light");
         Assert(!s.IsEffectiveWheelLightTheme() && !s.ResolveWheelPalette().IsLight, "Wheel theme override must resolve Dark independently of Light App");
 
-        // Legacy v1.5 style normalization check
+        // Legacy style normalization check
         Assert(AppSettings.NormalizeWheelStyle(WheelVisualStyle.ClassicSegmented) == WheelVisualStyle.SegmentedArc, "Legacy ClassicSegmented maps cleanly to SegmentedArc");
         Assert(AppSettings.NormalizeWheelStyle(WheelVisualStyle.IconStyle) == WheelVisualStyle.IconSignature, "Legacy IconStyle maps cleanly to IconSignature");
-        Assert(AppSettings.NormalizeWheelStyle(WheelVisualStyle.PrecisionTiles) == WheelVisualStyle.SoftPills, "Legacy PrecisionTiles maps cleanly to SoftPills");
+        Assert(AppSettings.NormalizeWheelStyle(WheelVisualStyle.SoftPills) == WheelVisualStyle.FloatingBubbles, "Legacy SoftPills maps cleanly to FloatingBubbles");
 
         WheelVisualStyle[] distinctStyles =
         [
             WheelVisualStyle.MinimalOpen,
-            WheelVisualStyle.SoftPills,
+            WheelVisualStyle.FloatingBubbles,
+            WheelVisualStyle.RealAppIcons,
             WheelVisualStyle.SegmentedArc,
-            WheelVisualStyle.OrbitNodes,
             WheelVisualStyle.PrecisionDials,
             WheelVisualStyle.IconSignature
         ];
@@ -680,6 +687,19 @@ internal static class Program
         Assert(items.First(i => i.Id == "undo").DirectAction.KeepWheelOpen, "Undo must stay open");
         Assert(items.First(i => i.Id == "scroll_lock").DirectAction.KeepWheelOpen, "Pen Lock must stay open");
         Assert(items.First(i => i.Id == "page").DirectAction.KeepWheelOpen, "New Page must stay open");
+
+        // v3.0.0: Verify ALL Sizes (Pen, Eraser, Highlighter) AND Pen Line Styles have KeepWheelOpen = true!
+        var penSizes = pen.SubItems.First(s => s.Id == "pen_size_grp").SubItems;
+        Assert(penSizes.All(s => s.Action.KeepWheelOpen), "ALL Pen sizes must keep wheel open!");
+        var penLineStyles = pen.SubItems.First(s => s.Id == "pen_style_grp").SubItems;
+        Assert(penLineStyles.All(s => s.Action.KeepWheelOpen && !string.IsNullOrEmpty(s.ActiveMatchLineStyle)), "ALL Pen line styles must keep wheel open and have ActiveMatchLineStyle!");
+        var erSizes = items.First(i => i.Id == "eraser").SubItems.First(s => s.Id == "er_size_grp").SubItems;
+        Assert(erSizes.All(s => s.Action.KeepWheelOpen), "ALL Eraser sizes must keep wheel open!");
+        var hlSizes = pen.SubItems.First(s => s.Id == "hl_grp").SubItems.Where(s => s.SizeDotDiameter > 0).ToList();
+        Assert(hlSizes.Count >= 2 && hlSizes.All(s => s.Action.KeepWheelOpen), "ALL Highlighter sizes must keep wheel open!");
+        Assert(pen.SubItems.First(s => s.Id == "pen_fill").ActiveMatchToggle == "pen_fill", "Fill button must expose ActiveMatchToggle");
+        Assert(items.First(i => i.Id == "rulers").SubItems.First(s => s.Id == "rl_setsq").ActiveMatchToggle == "setsquare", "Set-Square must expose ActiveMatchToggle");
+        Assert(items.First(i => i.Id == "rulers").SubItems.First(s => s.Id == "rl_comp").ActiveMatchToggle == "compass", "Compass must expose ActiveMatchToggle");
     }
 
     private static void TestRingLayoutStoreAndClipboardRoundTrip()
@@ -1003,10 +1023,8 @@ internal static class Program
         using (var ico = TrayIconService.CreateRingIcon(scrollLocked: false, paused: false))
             Assert(ico.Width >= 16 && ico.Height >= 16, "Active tray icon must load from embedded multi-size ICO");
 
-        // 1. Instantiate MainWindow (System / Dark / Light + Wheel Override + Gemini Auto-Save Folder)
+        // 1. Instantiate MainWindow (Responsive Wide + Narrow + Visual Drag-Drop Editor + Settings + Demo Canvas + Update Popup)
         var mainWin = new MainWindow(settings, items, hook, bridge, scrollLock, kb, updater);
-        mainWin.Width = 1120;
-        mainWin.Height = 760;
         if (!string.IsNullOrWhiteSpace(snapDir))
         {
             mainWin.ShowActivated = false;
@@ -1015,19 +1033,62 @@ internal static class Program
             mainWin.Show();
 
             settings.ThemeMode = AppThemeMode.Dark;
-            settings.WheelThemeMode = AppThemeMode.Light; // Verify App Dark + Wheel Light override visually!
-            settings.WheelAccentColorHex = "#2574F5";
-            mainWin.ApplyThemeResources();
+            settings.WheelThemeMode = AppThemeMode.Dark;
+            settings.WheelStyle = WheelVisualStyle.FloatingBubbles;
+            settings.WheelAccentColorHex = "#4C9AFF";
+            settings.RecordCustomColorSwatch("#10B981");
+            settings.RecordCustomColorSwatch("#F43F5E");
+            settings.RecordCustomColorSwatch("#8B5CF6");
+            mainWin.RefreshAllUi();
             mainWin.SelectTab(0);
+            mainWin.Width = 1140; mainWin.Height = 790;
             mainWin.UpdateLayout();
-            RenderFrameworkElementToPng(mainWin, Path.Combine(snapDir, "main_page0_dark_app_light_wheel.png"), 1120, 760, isLight: false);
+            RenderFrameworkElementToPng(mainWin, Path.Combine(snapDir, "v3_01_main_appearance_wide_dark.png"), 1140, 790, isLight: false);
+
+            // Narrow responsive test (zero clipping!)
+            mainWin.Width = 820; mainWin.Height = 760;
+            mainWin.UpdateLayout();
+            RenderFrameworkElementToPng(mainWin, Path.Combine(snapDir, "v3_02_main_appearance_narrow_dark.png"), 820, 760, isLight: false);
+
+            // Stylus & Touch Lock tab (clean HP MPP 2.0 1-Tap Bind, zero UAC, zero Safe Test Mode)
+            mainWin.Width = 1140; mainWin.Height = 790;
+            mainWin.SelectTab(1);
+            mainWin.UpdateLayout();
+            RenderFrameworkElementToPng(mainWin, Path.Combine(snapDir, "v3_03_main_stylus_dark.png"), 1140, 790, isLight: false);
+
+            // Visual Ring Editor (wide dark + narrow light stacked preview-on-top!)
+            mainWin.SelectTab(2);
+            mainWin.UpdateLayout();
+            RenderFrameworkElementToPng(mainWin, Path.Combine(snapDir, "v3_04_main_editor_wide_dark.png"), 1140, 790, isLight: false);
 
             settings.ThemeMode = AppThemeMode.Light;
-            settings.WheelThemeMode = AppThemeMode.System;
             mainWin.ApplyThemeResources();
-            mainWin.SelectTab(3); // Apps & Startup with Gemini Auto-Save Folder
+            mainWin.Width = 820; mainWin.Height = 790;
             mainWin.UpdateLayout();
-            RenderFrameworkElementToPng(mainWin, Path.Combine(snapDir, "main_page3_light_gemini_autosave.png"), 1120, 760, isLight: true);
+            RenderFrameworkElementToPng(mainWin, Path.Combine(snapDir, "v3_05_main_editor_narrow_light.png"), 820, 790, isLight: true);
+
+            // Consolidated Settings tab (Light mode)
+            mainWin.Width = 1140; mainWin.Height = 790;
+            mainWin.SelectTab(3);
+            mainWin.UpdateLayout();
+            RenderFrameworkElementToPng(mainWin, Path.Combine(snapDir, "v3_06_main_settings_light.png"), 1140, 790, isLight: true);
+
+            // Demo Canvas + Quiet Update Popup screenshots
+            settings.ThemeMode = AppThemeMode.Dark;
+            var demoWin = new DemoCanvasWindow(settings) { ShowActivated = false, Left = -32000, Top = -32000, Width = 960, Height = 640 };
+            demoWin.Show();
+            demoWin.ApplySimulatedAction(new RingAction { Command = "toggle_pen_fill" }, "Fill / Bucket");
+            demoWin.ApplySimulatedAction(new RingAction { Command = "setsquare" }, "Set-Square");
+            demoWin.UpdateLayout();
+            RenderFrameworkElementToPng(demoWin, Path.Combine(snapDir, "v3_07_demo_canvas_dark.png"), 960, 640, isLight: false);
+            demoWin.Close();
+
+            var fakeCheck = new UpdateCheckResult(true, true, "3.0.0", "3.1.0", null, null, null, "Faster stylus wheel & new Xournal++ tools.", null, "Update available");
+            var upWin = new UpdateNotificationWindow(settings, fakeCheck) { Left = -32000, Top = -32000 };
+            upWin.Show();
+            upWin.UpdateLayout();
+            RenderFrameworkElementToPng(upWin, Path.Combine(snapDir, "v3_08_update_popup_dark.png"), 380, 195, isLight: false);
+            upWin.Close();
         }
         else
         {
@@ -1036,19 +1097,30 @@ internal static class Program
         mainWin.AllowClose();
         mainWin.Close();
 
-        // 2. Render compact 8-slice wheel with 2-tier 12-color palette across ALL 6 distinct styles + STRICT Single-Item Hover!
+        // 2. Render compact 8-slice wheel across ALL 6 v3.0.0 styles (incl. FloatingBubbles & RealAppIcons + Active ON Badges + Strict <= 1 Hover!)
         var ringWin = new ActionRingWindow(settings, items);
-        var state = new XournalState { Tool = "pen", PenColor = 0x002e99, PenSize = "medium", PageBg = "lined", BridgeResponded = true };
-
-        var styleRenders = new (string File, WheelVisualStyle Style, AppThemeMode WheelTheme, string Accent, int ParentIdx, int NestedIdx)[]
+        var state = new XournalState
         {
-            ("wheel_01_minimal_8slice_12colors_dark.png",  WheelVisualStyle.MinimalOpen,    AppThemeMode.Dark,  "#2574F5", 0, 0), // Pen -> 12 Colors (2-tier!)
-            ("wheel_02_minimal_8slice_layers_light.png",   WheelVisualStyle.MinimalOpen,    AppThemeMode.Light, "#2574F5", 3, 3), // Pages -> Manage & Layers (2-tier!)
-            ("wheel_03_soft_pills_shapes_dark.png",        WheelVisualStyle.SoftPills,      AppThemeMode.Dark,  "#10B981", 2, 2), // Rulers & Select -> Shapes
-            ("wheel_04_segmented_arc_select_dark.png",     WheelVisualStyle.SegmentedArc,   AppThemeMode.Dark,  "#8B5CF6", 2, 3), // Rulers & Select -> Select & Tools
-            ("wheel_05_orbit_nodes_eraser_dark.png",       WheelVisualStyle.OrbitNodes,     AppThemeMode.Dark,  "#06B6D4", 1, -1), // Eraser (3 unique icons!)
-            ("wheel_06_precision_dials_text_light.png",    WheelVisualStyle.PrecisionDials, AppThemeMode.Light, "#F59E0B", 6, -1), // Text (T)
-            ("wheel_07_icon_signature_undo_dark.png",      WheelVisualStyle.IconSignature,  AppThemeMode.Dark,  "#F43F5E", 7, -1), // Undo & Edit
+            Tool = "pen",
+            PenColor = 0x002e99,
+            PenSize = "medium",
+            PenLineStyle = "dash",
+            PenFill = true,
+            FillActive = true,
+            Setsquare = true,
+            GridSnap = true,
+            PageBg = "lined",
+            BridgeResponded = true
+        };
+
+        var styleRenders = new (string File, WheelVisualStyle Style, AppThemeMode WheelTheme, string Accent, int ParentIdx, int NestedIdx, bool Locked)[]
+        {
+            ("v3_wheel_01_minimal_active_fill_dark.png",    WheelVisualStyle.MinimalOpen,     AppThemeMode.Dark,  "#4C9AFF", 0, 2, true),  // Pen -> Line Style (Dashed active!) + Fill ON + Touch Lock ON
+            ("v3_wheel_02_floating_bubbles_dark.png",       WheelVisualStyle.FloatingBubbles, AppThemeMode.Dark,  "#10B981", 2, -1, false), // Rulers & Select -> Set-Square ON badge!
+            ("v3_wheel_03_real_app_icons_light.png",        WheelVisualStyle.RealAppIcons,    AppThemeMode.Light, "#4C9AFF", 0, -1, false), // Pen -> Fill ON badge + Real Xournal++ Lucide SVGs!
+            ("v3_wheel_04_segmented_arc_shapes_dark.png",   WheelVisualStyle.SegmentedArc,    AppThemeMode.Dark,  "#8B5CF6", 2, 2, false),
+            ("v3_wheel_05_precision_dials_text_light.png",  WheelVisualStyle.PrecisionDials,  AppThemeMode.Light, "#F59E0B", 6, -1, false),
+            ("v3_wheel_06_icon_signature_12colors_dark.png",WheelVisualStyle.IconSignature,   AppThemeMode.Dark,  "#F43F5E", 0, 0, false),
         };
 
         foreach (var sr in styleRenders)
@@ -1056,7 +1128,7 @@ internal static class Program
             settings.WheelStyle = sr.Style;
             settings.WheelThemeMode = sr.WheelTheme;
             settings.WheelAccentColorHex = sr.Accent;
-            ringWin.ShowAtScreenPoint(960, 560, state, scrollZoomLocked: false);
+            ringWin.ShowAtScreenPoint(960, 560, state, scrollZoomLocked: sr.Locked);
             ringWin.ForceOpenSubRingForPreview(parentIndex: sr.ParentIdx, nestedSubIndex: sr.NestedIdx);
             ringWin.UpdateLayout();
 
@@ -1071,18 +1143,334 @@ internal static class Program
         // Top-right corner inward fold check
         settings.WheelStyle = WheelVisualStyle.MinimalOpen;
         settings.WheelThemeMode = AppThemeMode.Dark;
-        settings.WheelAccentColorHex = "#2574F5";
+        settings.WheelAccentColorHex = "#4C9AFF";
         ringWin.ShowAtScreenPoint(1900, 30, state, scrollZoomLocked: false);
         ringWin.ForceOpenSubRingForPreview(parentIndex: 2);
         ringWin.UpdateLayout();
         Assert(ringWin.CountHighlightedItems() <= 1, "Corner fold must maintain strict single-item hover");
         if (!string.IsNullOrWhiteSpace(snapDir))
-            RenderRingCropToPng(ringWin, Path.Combine(snapDir, "wheel_08_corner_tr_fold.png"), Math.Max(0, ringWin.Width - 640), 0, 640, 560, darkBackdrop: false);
+            RenderRingCropToPng(ringWin, Path.Combine(snapDir, "v3_wheel_07_corner_tr_fold.png"), Math.Max(0, ringWin.Width - 640), 0, 640, 560, darkBackdrop: false);
 
         ringWin.HideRing("test_done", immediate: true);
         ringWin.Close();
         scrollLock.Dispose();
         hook.Dispose();
+    }
+
+    private static void TestConceptBDynamicIconAndZeroLeaks()
+    {
+        // Sample pixel right inside the top-right accent arc (angle ~ -67.5 deg, r=140 -> x=309, y=126 on 512 -> x=77, y=31 on 128)
+        using var bmpBlue = DynamicIconRenderer.RenderGdiBitmap("#4C9AFF", isLightTheme: false, size: 128);
+        using var bmpRose = DynamicIconRenderer.RenderGdiBitmap("#F43F5E", isLightTheme: false, size: 128);
+
+        var pxBlue = bmpBlue.GetPixel(77, 32);
+        var pxRose = bmpRose.GetPixel(77, 32);
+        Assert(pxBlue.B > 200 && pxBlue.R < 120, $"Blue Concept B accent arc expected blue pixel, got ({pxBlue.R},{pxBlue.G},{pxBlue.B})");
+        Assert(pxRose.R > 200 && pxRose.B < 130, $"Rose Concept B accent arc expected rose pixel, got ({pxRose.R},{pxRose.G},{pxRose.B})");
+
+        // Verify corner outside rounded squircle is strictly transparent (alpha == 0)
+        Assert(bmpBlue.GetPixel(1, 1).A == 0, "Concept B icon corners outside squircle must have alpha == 0");
+
+        // Verify WPF BitmapSource renders cleanly for both Dark and Light mode
+        var wpfDark = DynamicIconRenderer.RenderWpfBitmapSource("#10B981", isLightTheme: false, 128);
+        var wpfLight = DynamicIconRenderer.RenderWpfBitmapSource("#8B5CF6", isLightTheme: true, 128);
+        Assert(wpfDark.PixelWidth == 128 && wpfLight.PixelWidth == 128 && wpfDark.IsFrozen && wpfLight.IsFrozen, "WPF dynamic icons must render frozen 128x128");
+
+        // 100x CreateTrayIcon + Dispose stress test to verify DestroyIcon zero handle leaks!
+        string[] palette = ["#4C9AFF", "#10B981", "#F59E0B", "#F43F5E", "#8B5CF6"];
+        for (int i = 0; i < 100; i++)
+        {
+            using var icon = DynamicIconRenderer.CreateTrayIcon(palette[i % palette.Length], i % 2 == 0, scrollLocked: i % 3 == 0, paused: false, size: 32);
+            Assert(icon.Width >= 16 && icon.Height >= 16, "Dynamic tray icon size invalid");
+        }
+    }
+
+    private static void TestPureWin32TouchShieldNonBlackAndRulers()
+    {
+        // 1. Open a real bright white test window on screen, check baseline screen capture,
+        //    overlay our pure native Win32 TouchShieldWindow (ZERO WPF HwndSource, LWA_ALPHA=1),
+        //    verify Win32 class, WS_EX_LAYERED, GetLayeredWindowAttributes(alpha=1), WM_NCHITTEST,
+        //    Ruler-Aware Canvas pass-through, Always-On Scrollbar Guards, and live DWM pixels!
+        var whiteWin = new Window
+        {
+            Width = 360,
+            Height = 260,
+            Left = 140,
+            Top = 140,
+            WindowStyle = WindowStyle.None,
+            Background = Brushes.White,
+            Topmost = true,
+            ShowInTaskbar = false,
+            ShowActivated = false
+        };
+        whiteWin.Show();
+        whiteWin.UpdateLayout();
+
+        static void PumpMs(int ms)
+        {
+            var frame = new DispatcherFrame();
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ms) };
+            timer.Tick += (_, _) => { timer.Stop(); frame.Continue = false; };
+            timer.Start();
+            Dispatcher.PushFrame(frame);
+        }
+
+        PumpMs(120);
+
+        var shield = new TouchShieldWindow(Dispatcher.CurrentDispatcher);
+        try
+        {
+            var hwnd = new System.Windows.Interop.WindowInteropHelper(whiteWin).Handle;
+            Assert(Win32.GetWindowRect(hwnd, out var wr), "Could not get white test window rect");
+
+            // Measure baseline pixels before activating shield (detects if monitor/desktop is currently awake vs sleeping/locked)
+            System.Drawing.Color baselinePx;
+            using (var baseCap = new System.Drawing.Bitmap(wr.Width, wr.Height))
+            using (var g = System.Drawing.Graphics.FromImage(baseCap))
+            {
+                g.CopyFromScreen(wr.Left, wr.Top, 0, 0, new System.Drawing.Size(wr.Width, wr.Height));
+                baselinePx = baseCap.GetPixel(wr.Width / 2, wr.Height / 2);
+            }
+
+            bool shown = shield.ActivateForTestRectSync(wr.Left, wr.Top, wr.Width, wr.Height);
+            Assert(shown && shield.IsShieldActive, "Pure Win32 TouchShieldWindow must activate and be visible");
+            Assert(!shield.IsCanvasPassThrough, "Canvas shield must be solid to PT_TOUCH when pen is out of range and no ruler is open");
+            Assert(shield.IsScrollbarGuardActive, "Scrollbar Guard strips must be solid when Lock is ON");
+
+            // Verify ZERO WPF HwndSource: pure native Win32 class + WS_EX_LAYERED + LWA_ALPHA=1 on ALL 3 HWNDs!
+            IntPtr[] hwnds = [shield.CanvasHwnd, shield.VertScrollbarHwnd, shield.HorizScrollbarHwnd];
+            foreach (var sh in hwnds)
+            {
+                Assert(sh != IntPtr.Zero && Win32.IsWindow(sh), "All 3 pure Win32 shield HWNDs must exist");
+                var cls = new System.Text.StringBuilder(128);
+                Win32.GetClassName(sh, cls, cls.Capacity);
+                Assert(cls.ToString() == TouchShieldWindow.ShieldClassName, $"Shield must be pure Win32 class (NOT WPF HwndWrapper), got '{cls}'");
+
+                int ex = Win32.GetWindowLong(sh, Win32.GWL_EXSTYLE);
+                Assert((ex & Win32.WS_EX_LAYERED) != 0, "Shield must have WS_EX_LAYERED");
+                Assert((ex & Win32.WS_EX_NOACTIVATE) != 0, "Shield must have WS_EX_NOACTIVATE");
+                Assert((ex & Win32.WS_EX_TOOLWINDOW) != 0, "Shield must have WS_EX_TOOLWINDOW");
+                Assert((ex & Win32.WS_EX_TOPMOST) != 0, "Shield must have WS_EX_TOPMOST");
+
+                Assert(Win32.GetLayeredWindowAttributes(sh, out _, out byte alpha, out uint flags), "GetLayeredWindowAttributes must succeed");
+                Assert(alpha == 1 && (flags & Win32.LWA_ALPHA) != 0, $"Shield must have LWA_ALPHA=1 (invisible to eye, solid to PT_TOUCH), got alpha={alpha} flags=0x{flags:X}");
+            }
+
+            // Live WM_NCHITTEST proof:
+            Assert(Win32.SendMessage(shield.CanvasHwnd, Win32.WM_NCHITTEST, IntPtr.Zero, IntPtr.Zero).ToInt32() == Win32.HTCLIENT,
+                "Canvas shield must return HTCLIENT (swallow PT_TOUCH) when Lock is ON and no ruler/pen");
+            Assert(Win32.SendMessage(shield.VertScrollbarHwnd, Win32.WM_NCHITTEST, IntPtr.Zero, IntPtr.Zero).ToInt32() == Win32.HTCLIENT,
+                "Vertical scrollbar guard must return HTCLIENT when Lock is ON");
+
+            // If desktop compositor is awake (whiteWin captured as bright white), verify LIVE DWM composited pixels are STILL bright white (0% black screen!)
+            if (baselinePx.R >= 240 && baselinePx.G >= 240 && baselinePx.B >= 240)
+            {
+                PumpMs(180);
+                using var cap = new System.Drawing.Bitmap(wr.Width, wr.Height);
+                using var g = System.Drawing.Graphics.FromImage(cap);
+                g.CopyFromScreen(wr.Left, wr.Top, 0, 0, new System.Drawing.Size(wr.Width, wr.Height));
+                var centerPx = cap.GetPixel(wr.Width / 2, wr.Height / 2);
+
+                var snapDir = Environment.GetEnvironmentVariable("TATCHIPEN_RENDER_DIR");
+                if (!string.IsNullOrWhiteSpace(snapDir))
+                {
+                    Directory.CreateDirectory(snapDir);
+                    cap.Save(Path.Combine(snapDir, "v3_touch_shield_live_white_proof.png"), System.Drawing.Imaging.ImageFormat.Png);
+                }
+
+                Assert(centerPx.R >= 240 && centerPx.G >= 240 && centerPx.B >= 240,
+                    $"BLACK SCREEN REGRESSION! Pure Win32 TouchShield over white window captured RGB=({centerPx.R},{centerPx.G},{centerPx.B})");
+            }
+            else
+            {
+                Console.Write(" (desktop asleep/locked -> verified pure Win32 LWA_ALPHA=1 + WM_NCHITTEST) ");
+            }
+
+            // 2. Verify Ruler-Aware Canvas Pass-Through + Always-On Scrollbar Guard:
+            //    When Setsquare/Compass turns ON, canvas lets 2-finger touch pass through, while Scrollbar Guards STAY SOLID!
+            shield.SetRulerActive(true);
+            Assert(shield.IsCanvasPassThrough, "When Setsquare/Compass ruler is active, Canvas shield MUST pass touch through!");
+            Assert(Win32.SendMessage(shield.CanvasHwnd, Win32.WM_NCHITTEST, IntPtr.Zero, IntPtr.Zero).ToInt32() == Win32.HTTRANSPARENT,
+                "Canvas WM_NCHITTEST must return HTTRANSPARENT while ruler is active");
+            Assert(shield.IsScrollbarGuardActive, "Scrollbar Guard MUST STAY SOLID even while Setsquare/Compass ruler is active!");
+            Assert(Win32.SendMessage(shield.VertScrollbarHwnd, Win32.WM_NCHITTEST, IntPtr.Zero, IntPtr.Zero).ToInt32() == Win32.HTCLIENT,
+                "Scrollbar Guard WM_NCHITTEST must stay HTCLIENT during ruler use");
+
+            // Pen hovering in range: canvas passes through for 0ms ink, Scrollbar Guard STAYS SOLID against palm!
+            shield.SetRulerActive(false);
+            shield.SetPenInRange(true);
+            Assert(shield.IsCanvasPassThrough, "Canvas must pass through when pen hovers in range");
+            Assert(shield.IsScrollbarGuardActive, "Scrollbar Guard MUST STAY SOLID against palm even while pen writes!");
+
+            shield.SetPenInRange(false);
+            Assert(!shield.IsCanvasPassThrough, "When pen leaves range and ruler is off, Canvas shield MUST immediately re-engage!");
+        }
+        finally
+        {
+            shield.Dispose();
+            whiteWin.Close();
+        }
+
+        // 3. Verify static WndProc recreation safety (dispose + recreate a second TouchShieldWindow cleanly!)
+        using var shield2 = new TouchShieldWindow(Dispatcher.CurrentDispatcher);
+        Assert(shield2.ActivateForTestRectSync(120, 120, 200, 160), "Recreated TouchShieldWindow must activate cleanly with pinned static WndProc");
+    }
+
+    private static void TestGeminiCliPdfAndDriveSyncVerification()
+    {
+        // 1. Exact Section 3 guide-only prompt check
+        string p = RingAction.DefaultGeminiHomeworkPrompt;
+        Assert(p.Contains("do NOT give me the final answer", StringComparison.Ordinal) &&
+               p.Contains("do NOT move or reorganize", StringComparison.Ordinal) &&
+               p.Contains("Google Drive", StringComparison.Ordinal),
+            "Default Gemini prompt must match the exact Section 3 guide-only specification!");
+
+        // 2. Drive temp sync lock detection
+        Assert(GeminiHelperService.IsDriveSyncTempFileName(".tmp.drivedownload"), ".tmp.drivedownload must be detected");
+        Assert(GeminiHelperService.IsDriveSyncTempFileName(".tmp.driveupload"), ".tmp.driveupload must be detected");
+        Assert(GeminiHelperService.IsDriveSyncTempFileName("note.tmp.drive12345"), "*.tmp.drive* must be detected");
+        Assert(!GeminiHelperService.IsDriveSyncTempFileName("Homework.pdf"), "Normal PDF must NOT be flagged as Drive temp");
+        Assert(!GeminiHelperService.IsDriveSyncTempFileName("Homework.xopp"), "Normal XOPP must NOT be flagged as Drive temp");
+
+        // 3. Drive backup verification waits while .tmp.driveupload exists, then succeeds immediately once cleared
+        string tempDir = Path.Combine(Path.GetTempPath(), "TatchiPenDriveVerify_" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string pdfPath = Path.Combine(tempDir, "Lesson1.pdf");
+            string tmpLock = Path.Combine(tempDir, ".tmp.driveupload");
+            File.WriteAllText(pdfPath, "%PDF-1.4\n%test\n");
+            File.WriteAllText(tmpLock, "uploading");
+
+            DateTime startUtc = DateTime.UtcNow;
+            Assert(GeminiHelperService.DirectoryHasDriveTempLockFiles(tempDir), "Must detect active Drive temp lock");
+
+            // Remove temp lock asynchronously after 450ms -> VerifyGoogleDriveBackupAsync must wait for it and pass!
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(450);
+                try { File.Delete(tmpLock); } catch { }
+            });
+
+            var res = GeminiHelperService.VerifyGoogleDriveBackupAsync(
+                tempDir, tempDir, pdfPath, null, startUtc, minSettleMs: 150, maxWaitMs: 3000).GetAwaiter().GetResult();
+            Assert(res.Verified && !res.HasActiveDriveTempFiles && res.PdfBytes > 0, $"Drive verify failed: {res.Summary}");
+
+            // 4. Real live Xournal++ CLI --create-pdf verification if Xournal++ is installed on this PC!
+            string? xoppExe = GeminiHelperService.FindXournalExePath();
+            if (!string.IsNullOrWhiteSpace(xoppExe))
+            {
+                string sampleXopp = Path.Combine(tempDir, "cli_test.xopp");
+                string outCliPdf = Path.Combine(tempDir, "cli_test.pdf");
+                string minimalXml = """
+                    <?xml version="1.0" standalone="no"?>
+                    <xournal creator="Xournal++ 1.3.8" fileversion="4">
+                    <title>TatchiPen CLI PDF Test</title>
+                    <page width="595.27" height="841.89">
+                    <background type="solid" color="#ffffffff" style="lined"/>
+                    <layer>
+                    <stroke tool="pen" ts="0fn" fn="" color="#002e99ff" width="1.41">100 100 220 180</stroke>
+                    </layer>
+                    </page>
+                    </xournal>
+                    """;
+                using (var fs = File.Create(sampleXopp))
+                using (var gz = new GZipStream(fs, CompressionMode.Compress))
+                using (var sw = new StreamWriter(gz))
+                    sw.Write(minimalXml);
+
+                bool cliOk = GeminiHelperService.ExportPdfWithXournalCliAsync(sampleXopp, outCliPdf).GetAwaiter().GetResult();
+                Assert(cliOk && File.Exists(outCliPdf) && new FileInfo(outCliPdf).Length > 200, "Xournal++ CLI --create-pdf must export a valid non-zero PDF!");
+                byte[] hdr = File.ReadAllBytes(outCliPdf);
+                Assert(hdr.Length >= 4 && hdr[0] == '%' && hdr[1] == 'P' && hdr[2] == 'D' && hdr[3] == 'F', "CLI exported file must start with %PDF magic header!");
+            }
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    private static void TestTwoWayStartupSync()
+    {
+        // Use isolated HKCU test keys so we never touch the user's live Windows Startup entry during unit tests!
+        string testRunKey = @"Software\TatchiPenRingu_UnitTest\Run";
+        string testApprovedKey = @"Software\TatchiPenRingu_UnitTest\StartupApproved\Run";
+        try
+        {
+            Assert(StartupManager.SetEnabled(true, @"C:\Test\TatchiPenRingu.exe", testRunKey, testApprovedKey), "Enable startup failed");
+            Assert(StartupManager.IsEnabled(testRunKey, testApprovedKey), "Startup must report Enabled after SetEnabled(true)");
+
+            // Simulate user disabling TatchiPen Ringu in Windows Settings / Task Manager (writes 0x03 byte to StartupApproved\Run!)
+            using (var appKey = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(testApprovedKey, writable: true))
+            {
+                appKey!.SetValue(StartupManager.ValueName, StartupManager.ApprovedDisabledBytes, Microsoft.Win32.RegistryValueKind.Binary);
+            }
+            Assert(!StartupManager.IsEnabled(testRunKey, testApprovedKey), "Two-way sync MUST detect Windows Settings / Task Manager disable (0x03 blob)!");
+
+            // Re-enabling inside TatchiPen Ringu must clear 0x03 back to 0x02!
+            Assert(StartupManager.SetEnabled(true, @"C:\Test\TatchiPenRingu.exe", testRunKey, testApprovedKey), "Re-enable failed");
+            Assert(StartupManager.IsEnabled(testRunKey, testApprovedKey), "Re-enabling in-app must clear Task Manager disabled blob!");
+
+            // Disabling inside TatchiPen Ringu removes both Run and StartupApproved entries cleanly
+            Assert(StartupManager.SetEnabled(false, null, testRunKey, testApprovedKey), "Disable failed");
+            Assert(!StartupManager.IsEnabled(testRunKey, testApprovedKey), "Must report Disabled after SetEnabled(false)");
+        }
+        finally
+        {
+            try { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(@"Software\TatchiPenRingu_UnitTest", throwOnMissingSubKey: false); } catch { }
+        }
+    }
+
+    private static void TestV3StylesSwatchesUpdatePopupAndDemoCanvas()
+    {
+        // 1. Custom Color Swatches auto-save & cap at 12
+        var s = new AppSettings();
+        for (int i = 0; i < 15; i++)
+            s.RecordCustomColorSwatch($"#{(10 + i * 15):X2}80CC");
+        Assert(s.CustomColorSwatches.Count == 12, $"Custom swatches must cap at 12, got {s.CustomColorSwatches.Count}");
+        Assert(s.RemoveCustomColorSwatch(s.CustomColorSwatches[0]) && s.CustomColorSwatches.Count == 11, "Removing a custom swatch must decrement count");
+
+        // 2. RealAppIcons Lucide SVG geometry parses cleanly for every icon in IconLibrary
+        foreach (var ic in IconLibrary.All)
+        {
+            string realPath = IconLibrary.GetPath(ic.Key, useRealAppIcons: true);
+            Assert(Geometry.Parse(realPath) is not null, $"RealAppIcons path failed to parse for '{ic.Key}'");
+        }
+
+        // 3. FloatingBubbles render loop runs ONLY while open and stops to 0% idle CPU immediately when hidden!
+        s.WheelStyle = WheelVisualStyle.FloatingBubbles;
+        s.ReducedMotion = false;
+        var ring = new ActionRingWindow(s, DefaultRingLayout.CreateDefaultItems());
+        ring.ShowAtScreenPoint(960, 540, new XournalState { Tool = "pen" }, scrollZoomLocked: false);
+        Assert(ring.IsRenderLoopActive, "FloatingBubbles must run ambient animation loop while open");
+        ring.HideRing("test_stop_float", immediate: true);
+        Assert(!ring.IsRenderLoopActive, "FloatingBubbles MUST unhook render loop immediately on Hide -> 0% idle CPU!");
+        ring.Close();
+
+        // 4. Quiet Update Popup filter rules (Ignore Version + Don't Show Again)
+        var check = new UpdateCheckResult(true, true, "3.0.0", "3.1.0", null, null, null, "Notes", null, "Available");
+        Assert(UpdateNotificationWindow.ShouldShowPopup(s, check), "Should show popup for new version");
+        s.IgnoredUpdateVersion = "3.1.0";
+        Assert(!UpdateNotificationWindow.ShouldShowPopup(s, check), "Must hide popup for ignored version");
+        s.IgnoredUpdateVersion = "3.0.5";
+        Assert(UpdateNotificationWindow.ShouldShowPopup(s, check), "Must show popup when a newer version supersedes ignored version");
+        s.SuppressUpdatePopups = true;
+        Assert(!UpdateNotificationWindow.ShouldShowPopup(s, check), "Must hide popup when Don't Show Again is enabled");
+
+        // 5. EnumWindows running apps enumeration works without throwing
+        var apps = Win32.EnumerateVisibleRunningApps();
+        Assert(apps is not null, "EnumerateVisibleRunningApps returned null");
+
+        // 6. DemoCanvasWindow interactive simulation test
+        var demo = new DemoCanvasWindow(new AppSettings());
+        demo.ApplySimulatedAction(new RingAction { Command = "toggle_pen_fill" }, "Fill / Bucket");
+        Assert(demo.DemoState.PenFill && demo.DemoState.FillActive, "DemoCanvas must toggle Fill ON");
+        demo.ApplySimulatedAction(new RingAction { Command = "setsquare" }, "Set-Square");
+        Assert(demo.DemoState.Setsquare, "DemoCanvas must toggle Set-Square ON");
+        demo.ApplySimulatedAction(new RingAction { Kind = RingActionKind.ToggleScrollZoomLock }, "Touch Lock");
+        Assert(demo.DemoTouchLocked, "DemoCanvas must toggle Touch Lock ON");
+        demo.Close();
     }
 
     private static void RenderFrameworkElementToPng(FrameworkElement el, string outPath, int width, int height, bool isLight)

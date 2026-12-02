@@ -49,6 +49,9 @@ public static class Win32
     public const int WM_SYSKEYUP = 0x0105;
 
     // Raw input & window messages
+    public const int WM_DESTROY = 0x0002;
+    public const int WM_PAINT = 0x000F;
+    public const int WM_ERASEBKGND = 0x0014;
     public const int WM_SETTINGCHANGE = 0x001A;
     public const int WM_INPUT = 0x00FF;
     public const int WM_SIZING = 0x0214;
@@ -56,6 +59,7 @@ public static class Win32
     public const int WM_HOTKEY = 0x0312;
     public const int WM_MOUSEACTIVATE = 0x0021;
     public const int WM_NCHITTEST = 0x0084;
+    public const uint WS_POPUP = 0x80000000;
     public const uint LWA_ALPHA = 0x00000002;
     public const int MA_NOACTIVATE = 3;
     public const int HTTRANSPARENT = -1;
@@ -174,8 +178,38 @@ public static class Win32
     public const int SM_CYVIRTUALSCREEN = 79;
 
     public delegate IntPtr LowLevelHookProc(int nCode, IntPtr wParam, IntPtr lParam);
+    public delegate IntPtr WndProcDelegate(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
     public delegate void WinEventDelegate(IntPtr hWinEventHook, uint eventType, IntPtr hwnd, int idObject, int idChild, uint dwEventThread, uint dwmsEventTime);
     public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct WNDCLASSEX
+    {
+        public uint cbSize;
+        public uint style;
+        public WndProcDelegate lpfnWndProc;
+        public int cbClsExtra;
+        public int cbWndExtra;
+        public IntPtr hInstance;
+        public IntPtr hIcon;
+        public IntPtr hCursor;
+        public IntPtr hbrBackground;
+        public string? lpszMenuName;
+        public string lpszClassName;
+        public IntPtr hIconSm;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct PAINTSTRUCT
+    {
+        public IntPtr hdc;
+        public bool fErase;
+        public RECT rcPaint;
+        public bool fRestore;
+        public bool fIncUpdate;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 32)]
+        public byte[] rgbReserved;
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     public struct POINT { public int X; public int Y; }
@@ -741,6 +775,123 @@ public static class Win32
     [DllImport("user32.dll", SetLastError = true)]
     public static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint crKey, byte bAlpha, uint dwFlags);
 
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool GetLayeredWindowAttributes(IntPtr hwnd, out uint pcrKey, out byte pbAlpha, out uint pdwFlags);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern IntPtr SendMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("gdi32.dll")]
+    public static extern IntPtr GetStockObject(int fnObject);
+    public const int WHITE_BRUSH = 0;
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern ushort RegisterClassEx(ref WNDCLASSEX lpwcx);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern bool UnregisterClass(string lpClassName, IntPtr hInstance);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern IntPtr CreateWindowEx(
+        uint dwExStyle,
+        string lpClassName,
+        string lpWindowName,
+        uint dwStyle,
+        int x,
+        int y,
+        int nWidth,
+        int nHeight,
+        IntPtr hWndParent,
+        IntPtr hMenu,
+        IntPtr hInstance,
+        IntPtr lpParam);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool DestroyWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern IntPtr DefWindowProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr BeginPaint(IntPtr hwnd, out PAINTSTRUCT lpPaint);
+
+    [DllImport("user32.dll")]
+    public static extern bool EndPaint(IntPtr hWnd, ref PAINTSTRUCT lpPaint);
+
+    [DllImport("user32.dll")]
+    public static extern bool IsWindowEnabled(IntPtr hWnd);
+
+    public sealed record RunningAppInfo(string ProcessName, string WindowTitle);
+
+    /// <summary>
+    /// Reliably enumerates currently visible, titled desktop applications via EnumWindows,
+    /// deduplicated by process name and excluding background shell hosts and TatchiPen Ringu itself.
+    /// </summary>
+    public static List<RunningAppInfo> EnumerateVisibleRunningApps()
+    {
+        var ignored = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "TatchiPenRingu", "ApplicationFrameHost", "TextInputHost", "ShellExperienceHost",
+            "StartMenuExperienceHost", "SearchHost", "SystemSettings", "explorer", "dwm",
+            "LockApp", "ScreenClippingHost", "WidgetBoard"
+        };
+
+        var found = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        EnumWindows((h, _) =>
+        {
+            try
+            {
+                if (!IsWindowVisible(h) || IsIconic(h)) return true;
+                int ex = GetWindowLong(h, GWL_EXSTYLE);
+                if ((ex & WS_EX_TOOLWINDOW) != 0) return true;
+
+                var sb = new StringBuilder(256);
+                if (GetWindowText(h, sb, sb.Capacity) <= 0) return true;
+                string title = sb.ToString().Trim();
+                if (string.IsNullOrWhiteSpace(title)) return true;
+
+                var procName = GetProcessNameForWindow(h);
+                if (string.IsNullOrWhiteSpace(procName) || ignored.Contains(procName)) return true;
+
+                if (!found.ContainsKey(procName))
+                    found[procName] = title;
+            }
+            catch { }
+            return true;
+        }, IntPtr.Zero);
+
+        // Also include minimized titled user apps (e.g. Xournal++ minimized in taskbar)
+        EnumWindows((h, _) =>
+        {
+            try
+            {
+                if (!IsWindowVisible(h)) return true;
+                int ex = GetWindowLong(h, GWL_EXSTYLE);
+                if ((ex & WS_EX_TOOLWINDOW) != 0) return true;
+
+                var sb = new StringBuilder(256);
+                if (GetWindowText(h, sb, sb.Capacity) <= 0) return true;
+                string title = sb.ToString().Trim();
+                if (string.IsNullOrWhiteSpace(title)) return true;
+
+                var procName = GetProcessNameForWindow(h);
+                if (string.IsNullOrWhiteSpace(procName) || ignored.Contains(procName)) return true;
+
+                if (!found.ContainsKey(procName))
+                    found[procName] = title;
+            }
+            catch { }
+            return true;
+        }, IntPtr.Zero);
+
+        return found
+            .OrderBy(kv => kv.Key.Equals("xournalpp", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+            .ThenBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(kv => new RunningAppInfo(kv.Key, kv.Value))
+            .ToList();
+    }
+
     public static bool IsWindowsSystemLightTheme()
     {
         try
@@ -757,11 +908,11 @@ public static class Win32
     public static string FormatHidUsageName(ushort usage) => usage switch
     {
         HID_USAGE_IN_RANGE => "InRange (0x32)",
-        HID_USAGE_INVERT => "Invert (0x3C)",
+        HID_USAGE_INVERT => "Back / Invert (0x3C)",
         HID_USAGE_TIP_SWITCH => "Tip (0x42)",
         HID_USAGE_BARREL_SWITCH => "Barrel 1 (0x44)",
         HID_USAGE_ERASER => "Eraser (0x45)",
         HID_USAGE_SECONDARY_BARREL => "Barrel 2 (0x5A)",
-        _ => $"0x{usage:X2}"
+        _ => $"HID 0x{usage:X2}"
     };
 }

@@ -38,6 +38,7 @@ public sealed class InputHookService : IDisposable
     private bool _liveTesterCaptureActive;
     private bool _lastPenInRange;
     private IntPtr _ringOwnerHwnd;
+    private IntPtr _demoCanvasHwnd;
 
     private bool _hasLastHidScreenPos;
     private int _lastHidScreenX;
@@ -89,11 +90,18 @@ public sealed class InputHookService : IDisposable
         set => _ringOwnerHwnd = value;
     }
 
+    public IntPtr DemoCanvasHwnd
+    {
+        get => _demoCanvasHwnd;
+        set => _demoCanvasHwnd = value;
+    }
+
     public StylusTriggerEngine TriggerEngine => _triggerEngine;
     public bool IsMouseHookActive => _lockMouseHook != IntPtr.Zero;
     public bool IsKeyboardHookActive => _ringOpenKeyboardHook != IntPtr.Zero;
     public bool IsFallbackHotkeyActive => _hidPenMonitor.IsFallbackHotkeyRegistered;
     public bool IsHidPenActive => _hidPenMonitor.IsRegistered;
+    public IReadOnlyCollection<ushort> ObservedPenButtonUsages => _hidPenMonitor.ObservedButtonUsages;
 
     public InputHookService(Dispatcher dispatcher, AppSettings settings)
     {
@@ -238,7 +246,8 @@ public sealed class InputHookService : IDisposable
             _lastHidScreenPosMs = snap.TimestampMs;
 
             // Lightweight orientation verification using Windows Ink cursor without needing any global WH_MOUSE_LL hook!
-            if (snap.InRange && (snap.TimestampMs - _lastOrientationCalMs) >= 1200)
+            // Calibrates immediately on first hover (when _lastOrientationCalMs == 0) and periodically thereafter.
+            if (snap.InRange && (_lastOrientationCalMs == 0 || (snap.TimestampMs - _lastOrientationCalMs) >= 1200))
             {
                 _lastOrientationCalMs = snap.TimestampMs;
                 if (Win32.GetCursorPos(out var curPt))
@@ -304,6 +313,7 @@ public sealed class InputHookService : IDisposable
 
     private (int X, int Y) ResolveExactPenPoint(in HidPenSnapshot snap)
     {
+        // Always spawn at the exact live PT_PEN / HID stylus tip coordinates from the trigger packet!
         if (snap.HasScreenPosition)
             return (snap.ScreenX, snap.ScreenY);
 
@@ -312,7 +322,8 @@ public sealed class InputHookService : IDisposable
 
     private (int X, int Y) ResolveBestPenOrFallbackPoint()
     {
-        if (_hasLastHidScreenPos && (Environment.TickCount64 - _lastHidScreenPosMs) <= 450)
+        // Prefer recent live HID stylus coordinates over stale mouse cursor (GetCursorPos)
+        if (_hasLastHidScreenPos && (Environment.TickCount64 - _lastHidScreenPosMs) <= 1800)
             return (_lastHidScreenX, _lastHidScreenY);
 
         Win32.GetCursorPos(out var pt);
@@ -321,6 +332,9 @@ public sealed class InputHookService : IDisposable
 
     private bool IsForegroundTargetAllowed(IntPtr fg)
     {
+        if (_demoCanvasHwnd != IntPtr.Zero && fg == _demoCanvasHwnd)
+            return true;
+
         string? fgProc = Win32.GetProcessNameForWindow(fg);
         bool isSelf = string.Equals(fgProc, AppPaths.AppInternalName, StringComparison.OrdinalIgnoreCase);
         return !isSelf && _settings.IsProcessAllowed(fgProc);

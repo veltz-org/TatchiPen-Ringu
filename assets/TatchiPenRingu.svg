@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect x="32" y="32" width="448" height="448" rx="96" fill="#1E2026"/>
+  <g fill="none" stroke-width="34" stroke-linecap="butt">
+    <path id="accent" d="M268.2 116.5 A140 140 0 0 1 346.0 148.8" stroke="#4C9AFF"/>
+    <path d="M363.2 166.0 A140 140 0 0 1 395.5 243.8" stroke="#3A3F4B"/>
+    <path d="M395.5 268.2 A140 140 0 0 1 363.2 346.0" stroke="#3A3F4B"/>
+    <path d="M346.0 363.2 A140 140 0 0 1 268.2 395.5" stroke="#3A3F4B"/>
+    <path d="M243.8 395.5 A140 140 0 0 1 166.0 363.2" stroke="#3A3F4B"/>
+    <path d="M148.8 346.0 A140 140 0 0 1 116.5 268.2" stroke="#3A3F4B"/>
+    <path d="M116.5 243.8 A140 140 0 0 1 148.8 166.0" stroke="#3A3F4B"/>
+    <path d="M166.0 148.8 A140 140 0 0 1 243.8 116.5" stroke="#3A3F4B"/>
+  </g>
+  <g transform="rotate(45 256 256)">
+    <rect x="236" y="140" width="40" height="150" rx="14" fill="#E6E8EC"/>
+    <rect x="236" y="280" width="40" height="8" fill="#8A909C"/>
+    <rect x="276" y="150" width="5" height="56" rx="2.5" fill="#8A909C"/>
+    <path d="M236 288 L276 288 L264 350 L248 350 Z" fill="#E6E8EC"/>
+    <rect x="248" y="350" width="16" height="8" rx="4" fill="#8A909C"/>
+  </g>
+</svg>

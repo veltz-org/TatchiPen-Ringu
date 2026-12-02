@@ -1,5 +1,5 @@
 #ifndef MyAppVersion
-  #define MyAppVersion "2.1.0"
+  #define MyAppVersion "3.0.0"
 #endif
 
 #define MyAppName "TatchiPen Ringu"
@@ -109,6 +109,7 @@ begin
     if not WizardIsTaskSelected('autostart') then
     begin
       RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', '{#MyAppInternalName}');
+      RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run', '{#MyAppInternalName}');
     end;
   end;
 end;
@@ -120,6 +121,7 @@ begin
   if CurUninstallStep = usUninstall then
   begin
     RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', '{#MyAppInternalName}');
+    RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run', '{#MyAppInternalName}');
   end;
 
   if CurUninstallStep = usPostUninstall then

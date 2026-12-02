@@ -61,6 +61,7 @@ public sealed class HidPenMonitor : IDisposable
     private HwndSource? _hwndSource;
     private readonly Dictionary<IntPtr, HidDeviceMeta> _deviceCache = new();
     private readonly Dictionary<int, int> _calibratedOrientationMap = new();
+    private readonly HashSet<ushort> _observedButtonUsages = [];
     private readonly ushort[] _usageBuffer = new ushort[32];
     private bool _disposed;
     private bool _hotkeyRegistered;
@@ -69,6 +70,8 @@ public sealed class HidPenMonitor : IDisposable
     private double _lastPenNormX;
     private double _lastPenNormY;
     private long _lastPenNormMs;
+    private int _pendingCalAngle = -1;
+    private int _pendingCalStreak;
 
     public event Action<HidPenSnapshot>? PenSnapshotReceived;
     public event Action? FingerTouchEnded;
@@ -77,6 +80,7 @@ public sealed class HidPenMonitor : IDisposable
     public bool IsRegistered { get; private set; }
     public bool IsTouchMonitorRegistered { get; private set; }
     public bool IsFallbackHotkeyRegistered => _hotkeyRegistered;
+    public IReadOnlyCollection<ushort> ObservedButtonUsages => _observedButtonUsages;
 
     public void Start(bool registerFallbackHotkey = true)
     {
@@ -156,7 +160,10 @@ public sealed class HidPenMonitor : IDisposable
     /// </summary>
     public void CalibrateOrientationFromPenCursor(int cursorX, int cursorY, long nowMs)
     {
-        if (!_hasLastPenNorm || (nowMs - _lastPenNormMs) > 120) return;
+        // Require an ultra-fresh HID packet (<= 25ms) so fast pen flicks never compare against stale coords,
+        // and require the pen to be clearly away from screen center (0.5, 0.5) where 0deg/180deg are nearly symmetric!
+        if (!_hasLastPenNorm || (nowMs - _lastPenNormMs) > 25) return;
+        if (Math.Max(Math.Abs(_lastPenNormX - 0.5), Math.Abs(_lastPenNormY - 0.5)) < 0.16) return;
 
         var screen = System.Windows.Forms.Screen.PrimaryScreen;
         if (screen is null) return;
@@ -167,7 +174,12 @@ public sealed class HidPenMonitor : IDisposable
         var curMapped = Win32.MapNormalizedDigitizerToScreen(
             _lastPenNormX, _lastPenNormY, bounds.Left, bounds.Top, bounds.Width, bounds.Height, activeAngle);
         double curErr = double.Hypot(curMapped.ScreenX - cursorX, curMapped.ScreenY - cursorY);
-        if (curErr <= 45.0) return;
+        if (curErr <= 45.0)
+        {
+            _pendingCalAngle = -1;
+            _pendingCalStreak = 0;
+            return;
+        }
 
         // Check all 4 orthogonal angles to see if another exact 90-degree transform matches cleanly
         int bestAngle = activeAngle;
@@ -184,10 +196,29 @@ public sealed class HidPenMonitor : IDisposable
             }
         }
 
-        if (bestAngle != activeAngle && bestErr <= 45.0 && (curErr - bestErr) >= 60.0)
+        if (bestAngle != activeAngle && bestErr <= 22.0 && (curErr - bestErr) >= 180.0)
         {
-            _calibratedOrientationMap[osAngle] = bestAngle;
-            AppLogger.Info($"Auto-calibrated HID pen orientation: OS={osAngle}deg -> HID={bestAngle}deg (err={bestErr:F1}px)");
+            if (_pendingCalAngle == bestAngle)
+                _pendingCalStreak++;
+            else
+            {
+                _pendingCalAngle = bestAngle;
+                _pendingCalStreak = 1;
+            }
+
+            // Require 2 consecutive agreeing off-center packets before changing orientation!
+            if (_pendingCalStreak >= 2)
+            {
+                _calibratedOrientationMap[osAngle] = bestAngle;
+                _pendingCalAngle = -1;
+                _pendingCalStreak = 0;
+                AppLogger.Info($"Auto-calibrated HID pen orientation: OS={osAngle}deg -> HID={bestAngle}deg (err={bestErr:F1}px)");
+            }
+        }
+        else
+        {
+            _pendingCalAngle = -1;
+            _pendingCalStreak = 0;
         }
     }
 
@@ -298,10 +329,26 @@ public sealed class HidPenMonitor : IDisposable
                         {
                             case Win32.HID_USAGE_IN_RANGE: inRange = true; break;
                             case Win32.HID_USAGE_TIP_SWITCH: tipDown = true; break;
-                            case Win32.HID_USAGE_BARREL_SWITCH: barrel1 = true; break;
-                            case Win32.HID_USAGE_SECONDARY_BARREL: barrel2 = true; break;
-                            case Win32.HID_USAGE_ERASER: eraser = true; break;
-                            case Win32.HID_USAGE_INVERT: invert = true; break;
+                            case Win32.HID_USAGE_BARREL_SWITCH:
+                                barrel1 = true;
+                                _observedButtonUsages.Add(code);
+                                break;
+                            case Win32.HID_USAGE_SECONDARY_BARREL:
+                                barrel2 = true;
+                                _observedButtonUsages.Add(code);
+                                break;
+                            case Win32.HID_USAGE_ERASER:
+                                eraser = true;
+                                _observedButtonUsages.Add(code);
+                                break;
+                            case Win32.HID_USAGE_INVERT:
+                                invert = true;
+                                _observedButtonUsages.Add(code);
+                                break;
+                            default:
+                                if (code is not Win32.HID_USAGE_IN_RANGE and not Win32.HID_USAGE_TIP_SWITCH and >= 0x30)
+                                    _observedButtonUsages.Add(code);
+                                break;
                         }
                     }
 

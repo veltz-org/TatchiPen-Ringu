@@ -258,6 +258,14 @@ public static partial class InputSanitizer
                     error = "Shortcut Win+R is blocked for safety.";
                     return false;
                 }
+                if (action.GeminiStartNewChat && !string.IsNullOrWhiteSpace(action.GeminiNewChatShortcut))
+                {
+                    if (!KeyboardSender.TryParseShortcut(action.GeminiNewChatShortcut.Trim(), out var ncParsed) || (ncParsed.Win && ncParsed.Key == 'R'))
+                    {
+                        error = $"Invalid Gemini New Chat shortcut '{action.GeminiNewChatShortcut}'.";
+                        return false;
+                    }
+                }
                 if (string.IsNullOrWhiteSpace(action.GeminiPrompt) || action.GeminiPrompt.Length > 2000)
                 {
                     error = "Gemini helper prompt must be between 1 and 2000 characters.";

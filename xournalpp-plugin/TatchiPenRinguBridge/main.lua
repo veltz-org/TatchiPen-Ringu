@@ -32,7 +32,7 @@ function initUi()
   -- Never query ActionDatabase/ToolInfo during initUi() (Control::Control hasn't constructed ActionDatabase yet).
   local f = io.open(ACK_TMP, "w")
   if f then
-    f:write('{"nonce":"init","ok":true,"error":"","tool":"unknown","color":-1,"penColor":-1,"penSize":"","highlighterColor":-1,"eraserType":"","eraserSize":"","drawingType":"","sidebarVisible":false,"zoom":1.0,"page":1,"pageCount":1,"pageBg":"","xoppFilename":"","savedPath":""}')
+    f:write('{"nonce":"init","ok":true,"error":"","tool":"unknown","color":-1,"penColor":-1,"penSize":"","penLineStyle":"plain","penFill":false,"highlighterColor":-1,"highlighterSize":"","highlighterFill":false,"fillActive":false,"eraserType":"","eraserSize":"","drawingType":"","setsquare":false,"compass":false,"gridSnap":false,"rotSnap":false,"fullscreen":false,"sidebarVisible":false,"zoom":1.0,"page":1,"pageCount":1,"pageBg":"","xoppFilename":"","savedPath":""}')
     f:close()
     local ok = pcall(app.glib_rename, ACK_TMP, ACK_FILE)
     if not ok then
@@ -52,16 +52,34 @@ local function jsonEscape(s)
   return s
 end
 
+local function readBoolAction(name)
+  local ok, val = pcall(app.getActionState, name)
+  if ok and type(val) == "boolean" then
+    return val
+  end
+  return false
+end
+
 local function readActiveState()
   local state = {
     tool = "unknown",
     color = -1,
     penColor = -1,
     penSize = "",
+    penLineStyle = "plain",
+    penFill = false,
     highlighterColor = -1,
+    highlighterSize = "",
+    highlighterFill = false,
+    fillActive = false,
     eraserType = "",
     eraserSize = "",
     drawingType = "",
+    setsquare = false,
+    compass = false,
+    gridSnap = false,
+    rotSnap = false,
+    fullscreen = false,
     sidebarVisible = false,
     zoom = 1.0,
     page = 1,
@@ -75,6 +93,7 @@ local function readActiveState()
     if active["type"] then state.tool = tostring(active["type"]) end
     if type(active["color"]) == "number" then state.color = math.floor(active["color"]) end
     if active["drawingType"] then state.drawingType = tostring(active["drawingType"]) end
+    if type(active["filled"]) == "boolean" then state.fillActive = active["filled"] end
   end
 
   local okPen, pen = pcall(app.getToolInfo, "pen")
@@ -85,11 +104,30 @@ local function readActiveState()
     elseif type(pen["size"]) == "string" then
       state.penSize = pen["size"]
     end
+    if type(pen["lineStyle"]) == "string" and pen["lineStyle"] ~= "" then
+      state.penLineStyle = pen["lineStyle"]
+    end
+    if type(pen["filled"]) == "boolean" then
+      state.penFill = pen["filled"]
+    end
+  end
+
+  local okLineStyle, lsVal = pcall(app.getActionState, "tool-pen-line-style")
+  if okLineStyle and type(lsVal) == "string" and lsVal ~= "" then
+    state.penLineStyle = lsVal
   end
 
   local okHl, hl = pcall(app.getToolInfo, "highlighter")
   if okHl and type(hl) == "table" then
     if type(hl["color"]) == "number" then state.highlighterColor = math.floor(hl["color"]) end
+    if type(hl["size"]) == "table" and hl["size"]["name"] then
+      state.highlighterSize = tostring(hl["size"]["name"])
+    elseif type(hl["size"]) == "string" then
+      state.highlighterSize = hl["size"]
+    end
+    if type(hl["filled"]) == "boolean" then
+      state.highlighterFill = hl["filled"]
+    end
   end
 
   local okEr, er = pcall(app.getToolInfo, "eraser")
@@ -102,10 +140,26 @@ local function readActiveState()
     end
   end
 
-  local okSb, sb = pcall(app.getActionState, "show-sidebar")
-  if okSb and type(sb) == "boolean" then
-    state.sidebarVisible = sb
+  -- Query live GTK action toggle states so active-state badges & ruler-aware touch lock stay 100% accurate
+  local okFill, fillVal = pcall(app.getActionState, "tool-fill")
+  if okFill and type(fillVal) == "boolean" then
+    state.fillActive = fillVal
   end
+  local okPenFill, pfVal = pcall(app.getActionState, "tool-pen-fill")
+  if okPenFill and type(pfVal) == "boolean" then
+    state.penFill = pfVal
+  end
+  local okHlFill, hfVal = pcall(app.getActionState, "tool-highlighter-fill")
+  if okHlFill and type(hfVal) == "boolean" then
+    state.highlighterFill = hfVal
+  end
+
+  state.setsquare = readBoolAction("setsquare")
+  state.compass = readBoolAction("compass")
+  state.gridSnap = readBoolAction("grid-snapping")
+  state.rotSnap = readBoolAction("rotation-snapping")
+  state.fullscreen = readBoolAction("fullscreen")
+  state.sidebarVisible = readBoolAction("show-sidebar")
 
   local okZ, z = pcall(app.getZoom)
   if okZ and type(z) == "number" then
@@ -132,7 +186,7 @@ function writeStateAck(nonce, ok, errMsg)
   initPaths()
   local st = readActiveState()
   local payload = string.format(
-    '{"nonce":"%s","ok":%s,"error":"%s","tool":"%s","color":%d,"penColor":%d,"penSize":"%s","highlighterColor":%d,"eraserType":"%s","eraserSize":"%s","drawingType":"%s","sidebarVisible":%s,"zoom":%.4f,"page":%d,"pageCount":%d,"pageBg":"%s","xoppFilename":"%s","savedPath":"%s"}',
+    '{"nonce":"%s","ok":%s,"error":"%s","tool":"%s","color":%d,"penColor":%d,"penSize":"%s","penLineStyle":"%s","penFill":%s,"highlighterColor":%d,"highlighterSize":"%s","highlighterFill":%s,"fillActive":%s,"eraserType":"%s","eraserSize":"%s","drawingType":"%s","setsquare":%s,"compass":%s,"gridSnap":%s,"rotSnap":%s,"fullscreen":%s,"sidebarVisible":%s,"zoom":%.4f,"page":%d,"pageCount":%d,"pageBg":"%s","xoppFilename":"%s","savedPath":"%s"}',
     jsonEscape(nonce),
     ok and "true" or "false",
     jsonEscape(errMsg),
@@ -140,10 +194,20 @@ function writeStateAck(nonce, ok, errMsg)
     st.color,
     st.penColor,
     jsonEscape(st.penSize),
+    jsonEscape(st.penLineStyle),
+    st.penFill and "true" or "false",
     st.highlighterColor,
+    jsonEscape(st.highlighterSize),
+    st.highlighterFill and "true" or "false",
+    st.fillActive and "true" or "false",
     jsonEscape(st.eraserType),
     jsonEscape(st.eraserSize),
     jsonEscape(st.drawingType),
+    st.setsquare and "true" or "false",
+    st.compass and "true" or "false",
+    st.gridSnap and "true" or "false",
+    st.rotSnap and "true" or "false",
+    st.fullscreen and "true" or "false",
     st.sidebarVisible and "true" or "false",
     st.zoom,
     st.page,
@@ -186,12 +250,14 @@ end
 
 local function enableDrawingType(actionName)
   app.changeActionState("select-tool", app.C.Tool_pen)
-  -- Force transition even if GTK action state cached true
+  -- Force transition cleanly: if already active, toggle it off cleanly? Or re-activate?
+  -- For shape recognizer / line / rect / etc., toggling off when already ON lets users turn the mode back OFF!
   local okCur, cur = pcall(app.getActionState, actionName)
   if okCur and cur == true then
     pcall(app.changeActionState, actionName, false)
+  else
+    app.changeActionState(actionName, true)
   end
-  app.changeActionState(actionName, true)
 end
 
 local function mapSize(name)
@@ -201,6 +267,14 @@ local function mapSize(name)
   if name == "thick" then return app.C.ToolSize_thick end
   if name == "very_thick" or name == "veryThick" then return app.C.ToolSize_veryThick end
   return app.C.ToolSize_medium
+end
+
+local function normalizeLineStyle(name)
+  if name == "solid" or name == "plain" or name == "" or name == nil then return "plain" end
+  if name == "dash" or name == "dashed" then return "dash" end
+  if name == "dashdot" or name == "dash_dot" or name == "dash-dot" then return "dashdot" end
+  if name == "dot" or name == "dotted" then return "dot" end
+  return "plain"
 end
 
 local function applyColor(toolName, colorNum)
@@ -213,9 +287,30 @@ local function toggleBooleanAction(actionName)
   local okCur, cur = pcall(app.getActionState, actionName)
   if okCur and type(cur) == "boolean" then
     app.changeActionState(actionName, not cur)
+    return not cur
   else
     app.activateAction(actionName)
+    return true
   end
+end
+
+local function toggleRealFill(toolConst, toolSpecificFillAction)
+  app.changeActionState("select-tool", toolConst)
+  -- Xournal++ 1.3.8: read the tool-specific fill state first so switching between Pen and Highlighter
+  -- never reads stale active-tool fill state, then update BOTH "tool-fill" (Control::setFill) and
+  -- the tool-specific action so toolbar indicator, strokes, and state all stay 100% in sync!
+  local okSpec, curSpec = pcall(app.getActionState, toolSpecificFillAction)
+  local okFill, curFill = pcall(app.getActionState, "tool-fill")
+  local current = false
+  if okSpec and type(curSpec) == "boolean" then
+    current = curSpec
+  elseif okFill and type(curFill) == "boolean" then
+    current = curFill
+  end
+  local nextVal = not current
+  pcall(app.changeActionState, "tool-fill", nextVal)
+  pcall(app.changeActionState, toolSpecificFillAction, nextVal)
+  return nextVal
 end
 
 local function extractStem(filePath)
@@ -246,12 +341,15 @@ local function dispatch(cmd, arg1, arg2)
     return true
   elseif cmd == "pen_line_style" then
     app.changeActionState("select-tool", app.C.Tool_pen)
-    local stName = (arg1 and arg1 ~= "") and arg1 or "plain"
-    pcall(app.changeActionState, "tool-pen-line-style", stName)
+    local stName = normalizeLineStyle(arg1)
+    -- Apply via real Xournal++ Action::TOOL_PEN_LINE_STYLE ("plain", "dash", "dashdot", "dot")
+    local okSt, errSt = pcall(app.changeActionState, "tool-pen-line-style", stName)
+    if not okSt then
+      return false, tostring(errSt)
+    end
     return true
   elseif cmd == "toggle_pen_fill" then
-    app.changeActionState("select-tool", app.C.Tool_pen)
-    toggleBooleanAction("tool-pen-fill")
+    toggleRealFill(app.C.Tool_pen, "tool-pen-fill")
     return true
 
   elseif cmd == "highlighter" then
@@ -268,8 +366,7 @@ local function dispatch(cmd, arg1, arg2)
     pcall(app.changeActionState, "tool-size", sz)
     return true
   elseif cmd == "toggle_highlighter_fill" then
-    app.changeActionState("select-tool", app.C.Tool_highlighter)
-    toggleBooleanAction("tool-highlighter-fill")
+    toggleRealFill(app.C.Tool_highlighter, "tool-highlighter-fill")
     return true
 
   elseif cmd == "laser_pen" then
@@ -394,10 +491,9 @@ local function dispatch(cmd, arg1, arg2)
     app.activateAction("save")
     return true
   elseif cmd == "silent_save" then
-    -- 100% Silent, Zero-Dialog Auto-Save to configured folder (default Documents\Xournal):
-    -- 1) If the document already has a saved .xopp path, save it silently in place (no Save As dialog!).
-    -- 2) Export a fresh full-background PDF into the target folder (auto-named cleanly if untitled!)
-    --    via app.export({ outputFile = ... }) which NEVER blocks on a Save As or confirmation dialog!
+    -- 100% Silent, Zero-Dialog Auto-Save for Gemini AI Helper Pipeline:
+    -- 1) If the document already has a .xopp path, save it silently in place (no Save As dialog!).
+    -- 2) If untitled (or if targetDir provided for fallback PDF export), export full-background PDF silently via app.export!
     local targetDir = (arg1 and arg1 ~= "") and arg1 or ""
     local fallbackStem = (arg2 and arg2 ~= "") and arg2 or ("Note_" .. os.date("%Y-%m-%d_%H-%M-%S"))
     local xoppName = ""

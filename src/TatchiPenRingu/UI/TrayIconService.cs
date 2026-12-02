@@ -2,24 +2,32 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 using TatchiPenRingu.Core;
-using TatchiPenRingu.Native;
 
 namespace TatchiPenRingu.UI;
 
 /// <summary>
-/// Matte-charcoal &amp; electric-blue system tray icon and accessible context menu matching TatchiPen Ringu's signature Icon Style.
+/// Concept B dynamically accent-colored system tray icon and accessible context menu.
+/// Re-renders the tray icon live whenever Accent Color, Theme, Touch Lock, or Pause state changes
+/// while disposing every prior Icon/HICON cleanly (zero handle leaks, zero sound/balloon spam).
 /// </summary>
 public sealed class TrayIconService : IDisposable
 {
     private readonly NotifyIcon _notifyIcon;
+    private readonly ToolStripMenuItem _titleHeader;
     private readonly ToolStripMenuItem _scrollLockItem;
     private readonly ToolStripMenuItem _pauseItem;
+    private readonly DarkTrayMenuRenderer _renderer;
     private Icon? _currentIcon;
+    private string _accentHex = DynamicIconRenderer.DefaultAccentHex;
+    private bool _isLightTheme;
+    private bool _scrollLocked;
+    private bool _triggersEnabled = true;
     private bool _disposed;
 
     public event Action? OpenSettingsRequested;
     public event Action? OpenTesterRequested;
     public event Action? OpenEditorRequested;
+    public event Action? OpenDemoCanvasRequested;
     public event Action? TestRingRequested;
     public event Action? ToggleScrollLockRequested;
     public event Action? OpenKeyboardRequested;
@@ -27,13 +35,16 @@ public sealed class TrayIconService : IDisposable
     public event Action? CheckUpdatesRequested;
     public event Action? ExitRequested;
 
-    public TrayIconService()
+    public TrayIconService(string? initialAccentHex = null, bool initialLightTheme = false)
     {
-        _currentIcon = CreateRingIcon(scrollLocked: false, paused: false);
+        _accentHex = string.IsNullOrWhiteSpace(initialAccentHex) ? DynamicIconRenderer.DefaultAccentHex : initialAccentHex;
+        _isLightTheme = initialLightTheme;
+        _currentIcon = CreateRingIcon(_accentHex, _isLightTheme, scrollLocked: false, paused: false);
+        _renderer = new DarkTrayMenuRenderer(DynamicIconRenderer.ParseDrawingColor(_accentHex, Color.FromArgb(0x4C, 0x9A, 0xFF)));
 
         var menu = new ContextMenuStrip
         {
-            Renderer = new DarkTrayMenuRenderer(),
+            Renderer = _renderer,
             BackColor = Color.FromArgb(20, 25, 34),
             ForeColor = Color.FromArgb(244, 247, 252),
             Font = new Font("Segoe UI", 10f, FontStyle.Regular),
@@ -41,27 +52,28 @@ public sealed class TrayIconService : IDisposable
             Padding = new Padding(6, 7, 6, 7)
         };
 
-        var titleHeader = new ToolStripMenuItem($"{AppPaths.AppDisplayName}  v{AppPaths.CurrentVersion}")
+        _titleHeader = new ToolStripMenuItem($"{AppPaths.AppDisplayName}  v{AppPaths.CurrentVersion}")
         {
             Enabled = false,
-            ForeColor = Color.FromArgb(88, 178, 255),
+            ForeColor = DynamicIconRenderer.ParseDrawingColor(_accentHex, Color.FromArgb(0x4C, 0x9A, 0xFF)),
             Font = new Font("Segoe UI", 9.5f, FontStyle.Bold)
         };
-        menu.Items.Add(titleHeader);
+        menu.Items.Add(_titleHeader);
         menu.Items.Add(new ToolStripSeparator());
 
-        menu.Items.Add(MakeItem("Open Settings & Wheel Style", () => OpenSettingsRequested?.Invoke()));
+        menu.Items.Add(MakeItem("Open TatchiPen Ringu Studio", () => OpenSettingsRequested?.Invoke()));
+        menu.Items.Add(MakeItem("Interactive Demo / Test Canvas...", () => OpenDemoCanvasRequested?.Invoke()));
         menu.Items.Add(MakeItem("Stylus Trigger & Live Tester...", () => OpenTesterRequested?.Invoke()));
-        menu.Items.Add(MakeItem("Ring & Sub-Menu Editor...", () => OpenEditorRequested?.Invoke()));
+        menu.Items.Add(MakeItem("Visual Ring Editor...", () => OpenEditorRequested?.Invoke()));
         menu.Items.Add(MakeItem("Show Stylus Wheel Now", () => TestRingRequested?.Invoke()));
         menu.Items.Add(new ToolStripSeparator());
 
-        _scrollLockItem = MakeItem("Scroll & Zoom Lock: OFF", () => ToggleScrollLockRequested?.Invoke());
+        _scrollLockItem = MakeItem("Touch & Scroll Lock: OFF", () => ToggleScrollLockRequested?.Invoke());
         menu.Items.Add(_scrollLockItem);
         menu.Items.Add(MakeItem("Open Compact Floating Keyboard", () => OpenKeyboardRequested?.Invoke()));
 
         menu.Items.Add(new ToolStripSeparator());
-        _pauseItem = MakeItem("Stylus Triggers: Active (Click to Pause)", () => ToggleTriggersRequested?.Invoke());
+        _pauseItem = MakeItem("Stylus Wheel: Active (Click to Pause)", () => ToggleTriggersRequested?.Invoke());
         menu.Items.Add(_pauseItem);
         menu.Items.Add(MakeItem("About, Updates & Legal...", () => CheckUpdatesRequested?.Invoke()));
         menu.Items.Add(new ToolStripSeparator());
@@ -89,119 +101,65 @@ public sealed class TrayIconService : IDisposable
         return item;
     }
 
+    public void UpdateAccentAndTheme(string? accentHex, bool isLightTheme)
+    {
+        if (_disposed) return;
+        string nextAccent = string.IsNullOrWhiteSpace(accentHex) ? DynamicIconRenderer.DefaultAccentHex : accentHex;
+        if (string.Equals(_accentHex, nextAccent, StringComparison.OrdinalIgnoreCase) && _isLightTheme == isLightTheme)
+            return;
+
+        _accentHex = nextAccent;
+        _isLightTheme = isLightTheme;
+
+        var c = DynamicIconRenderer.ParseDrawingColor(_accentHex, Color.FromArgb(0x4C, 0x9A, 0xFF));
+        _renderer.AccentColor = c;
+        _titleHeader.ForeColor = c;
+
+        RefreshTrayIcon();
+    }
+
     public void UpdateState(bool scrollLocked, bool triggersEnabled)
     {
         if (_disposed) return;
+        _scrollLocked = scrollLocked;
+        _triggersEnabled = triggersEnabled;
 
-        _scrollLockItem.Text = scrollLocked ? "Scroll & Zoom Lock: ON (Click to Unlock)" : "Scroll & Zoom Lock: OFF";
+        _scrollLockItem.Text = scrollLocked ? "Touch & Scroll Lock: ON (Click to Unlock)" : "Touch & Scroll Lock: OFF";
         _scrollLockItem.ForeColor = scrollLocked ? Color.FromArgb(253, 224, 71) : Color.FromArgb(235, 240, 248);
 
-        _pauseItem.Text = triggersEnabled ? "Triggers: Active (Click to Pause)" : "Triggers: PAUSED (Click to Resume)";
+        _pauseItem.Text = triggersEnabled ? "Stylus Wheel: Active (Click to Pause)" : "Stylus Wheel: PAUSED (Click to Resume)";
         _pauseItem.ForeColor = triggersEnabled ? Color.FromArgb(235, 240, 248) : Color.FromArgb(148, 163, 184);
 
-        var oldIcon = _currentIcon;
-        _currentIcon = CreateRingIcon(scrollLocked, paused: !triggersEnabled);
-        _notifyIcon.Icon = _currentIcon;
-        oldIcon?.Dispose();
+        RefreshTrayIcon();
 
-        string suffix = scrollLocked ? " [Scroll Locked]" : (!triggersEnabled ? " [Paused]" : "");
+        string suffix = scrollLocked ? " [Touch Lock ON]" : (!triggersEnabled ? " [Paused]" : "");
         string text = $"{AppPaths.AppDisplayName} v{AppPaths.CurrentVersion}{suffix}";
         _notifyIcon.Text = text.Length <= 63 ? text : text[..63];
+    }
+
+    private void RefreshTrayIcon()
+    {
+        if (_disposed) return;
+        var oldIcon = _currentIcon;
+        _currentIcon = CreateRingIcon(_accentHex, _isLightTheme, _scrollLocked, paused: !_triggersEnabled);
+        _notifyIcon.Icon = _currentIcon;
+        oldIcon?.Dispose();
     }
 
     public void ShowBalloon(string title, string message, ToolTipIcon icon = ToolTipIcon.Info)
     {
         if (_disposed) return;
-        try { _notifyIcon.ShowBalloonTip(3000, title, message, icon); } catch { }
+        try { _notifyIcon.ShowBalloonTip(2500, title, message, icon); } catch { }
+    }
+
+    public static Icon CreateRingIcon(string? accentHex, bool isLightTheme, bool scrollLocked, bool paused)
+    {
+        int traySize = Math.Clamp(SystemInformation.SmallIconSize.Width, 16, 64);
+        return DynamicIconRenderer.CreateTrayIcon(accentHex, isLightTheme, scrollLocked, paused, Math.Max(32, traySize));
     }
 
     public static Icon CreateRingIcon(bool scrollLocked, bool paused)
-    {
-        try
-        {
-            var asm = typeof(TrayIconService).Assembly;
-
-            // Default active state: load the native multi-size ICO at exact system tray DPI size
-            if (!scrollLocked && !paused)
-            {
-                using var icoStream = asm.GetManifestResourceStream("TatchiPenRingu.Resources.TatchiPenRingu.ico");
-                if (icoStream is not null)
-                {
-                    using var sized = new Icon(icoStream, SystemInformation.SmallIconSize);
-                    return (Icon)sized.Clone();
-                }
-            }
-
-            // Locked / Paused state: render crisp embedded app PNG + subtle corner status badge
-            using var pngStream = asm.GetManifestResourceStream("TatchiPenRingu.Resources.TatchiPenRingu.png");
-            if (pngStream is not null)
-            {
-                int sz = Math.Max(32, SystemInformation.SmallIconSize.Width);
-                using var srcImg = Image.FromStream(pngStream);
-                using var bmp = new Bitmap(sz, sz, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-                using (var g = Graphics.FromImage(bmp))
-                {
-                    g.Clear(Color.Transparent);
-                    g.CompositingQuality = CompositingQuality.HighQuality;
-                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                    g.SmoothingMode = SmoothingMode.AntiAlias;
-                    g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                    g.DrawImage(srcImg, 0, 0, sz, sz);
-
-                    int dot = Math.Max(9, sz / 3);
-                    int pad = 1;
-                    int x = sz - dot - pad;
-                    int y = sz - dot - pad;
-                    Color badgeColor = scrollLocked
-                        ? Color.FromArgb(255, 245, 158, 11)   // Amber = Scroll/Zoom Lock ON
-                        : Color.FromArgb(255, 148, 163, 184); // Slate = Triggers Paused
-
-                    using var rimBrush = new SolidBrush(Color.FromArgb(255, 13, 17, 24));
-                    g.FillEllipse(rimBrush, x - 2, y - 2, dot + 4, dot + 4);
-                    using var dotBrush = new SolidBrush(badgeColor);
-                    g.FillEllipse(dotBrush, x, y, dot, dot);
-                }
-
-                IntPtr hIcon = bmp.GetHicon();
-                try
-                {
-                    using var temp = Icon.FromHandle(hIcon);
-                    return (Icon)temp.Clone();
-                }
-                finally
-                {
-                    Win32.DestroyIcon(hIcon);
-                }
-            }
-        }
-        catch { }
-
-        // Fallback vector icon if embedded resource is unavailable
-        using var fallback = new Bitmap(32, 32);
-        using (var g = Graphics.FromImage(fallback))
-        {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.Clear(Color.Transparent);
-            using var bgBrush = new SolidBrush(Color.FromArgb(248, 18, 23, 33));
-            g.FillEllipse(bgBrush, 1, 1, 30, 30);
-            Color accent = paused
-                ? Color.FromArgb(255, 148, 163, 184)
-                : (scrollLocked ? Color.FromArgb(255, 245, 158, 11) : Color.FromArgb(255, 0, 200, 168));
-            using var ringPen = new Pen(accent, 2.8f);
-            g.DrawEllipse(ringPen, 4, 4, 24, 24);
-        }
-
-        IntPtr hFallback = fallback.GetHicon();
-        try
-        {
-            using var temp = Icon.FromHandle(hFallback);
-            return (Icon)temp.Clone();
-        }
-        finally
-        {
-            Win32.DestroyIcon(hFallback);
-        }
-    }
+        => CreateRingIcon(DynamicIconRenderer.DefaultAccentHex, isLightTheme: false, scrollLocked, paused);
 
     public void Dispose()
     {
@@ -214,8 +172,11 @@ public sealed class TrayIconService : IDisposable
 
     private sealed class DarkTrayMenuRenderer : ToolStripProfessionalRenderer
     {
-        public DarkTrayMenuRenderer() : base(new DarkColorTable())
+        public Color AccentColor { get; set; }
+
+        public DarkTrayMenuRenderer(Color accent) : base(new DarkColorTable())
         {
+            AccentColor = accent;
             RoundedEdges = true;
         }
 
@@ -243,7 +204,7 @@ public sealed class TrayIconService : IDisposable
                 using var path = RoundedRect(rect, 5);
                 e.Graphics.FillPath(fill, path);
 
-                using var accent = new SolidBrush(Color.FromArgb(0, 200, 168));
+                using var accent = new SolidBrush(AccentColor);
                 e.Graphics.FillRectangle(accent, rect.Left + 1, rect.Top + 4, 3, rect.Height - 8);
             }
         }
@@ -258,7 +219,7 @@ public sealed class TrayIconService : IDisposable
         protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
         {
             e.TextColor = !e.Item.Enabled
-                ? Color.FromArgb(94, 234, 212)
+                ? AccentColor
                 : (e.Item.Selected ? Color.White : e.Item.ForeColor);
             base.OnRenderItemText(e);
         }

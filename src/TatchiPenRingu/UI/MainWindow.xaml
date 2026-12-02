@@ -5,16 +5,15 @@
         xmlns:auto="clr-namespace:System.Windows.Automation;assembly=PresentationCore"
         Title="TatchiPen Ringu — Stylus Wheel Studio"
         auto:AutomationProperties.Name="TatchiPen Ringu Studio"
-        Width="1120"
-        Height="780"
-        MinWidth="860"
-        MinHeight="620"
+        Width="1140"
+        Height="790"
+        MinWidth="760"
+        MinHeight="580"
         WindowStartupLocation="CenterScreen"
         Foreground="{DynamicResource TextPrimary}"
         FontFamily="Segoe UI Variable Text, Segoe UI"
         Background="{DynamicResource BgCanvas}">
     <Window.Resources>
-        <!-- Dynamic Light/Dark + Accent Color Wheel Theme Brushes (updated live in code-behind) -->
         <SolidColorBrush x:Key="BgCanvas" Color="#0B0F17" />
         <SolidColorBrush x:Key="BgRail" Color="#101622" />
         <SolidColorBrush x:Key="BgCard" Color="#141C2B" />
@@ -22,7 +21,7 @@
         <SolidColorBrush x:Key="BgHover" Color="#1C273B" />
         <SolidColorBrush x:Key="BorderSubtle" Color="#26334A" />
         <SolidColorBrush x:Key="BorderStrong" Color="#475D82" />
-        <SolidColorBrush x:Key="AccentBrush" Color="#2574F5" />
+        <SolidColorBrush x:Key="AccentBrush" Color="#4C9AFF" />
         <SolidColorBrush x:Key="AccentSoftBrush" Color="#152B4D" />
         <SolidColorBrush x:Key="AccentTextOnFill" Color="#FFFFFF" />
         <SolidColorBrush x:Key="TextPrimary" Color="#F8FAFC" />
@@ -55,14 +54,14 @@
         </Style>
 
         <Style x:Key="PageSubtitle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="13.5" />
+            <Setter Property="FontSize" Value="13" />
             <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
-            <Setter Property="Margin" Value="0,3,0,16" />
+            <Setter Property="Margin" Value="0,3,0,14" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
 
         <Style x:Key="FieldLabel" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontSize" Value="12" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
             <Setter Property="Margin" Value="0,0,0,5" />
@@ -114,7 +113,7 @@
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="FontSize" Value="13" />
             <Setter Property="MinHeight" Value="38" />
-            <Setter Property="Padding" Value="16,8" />
+            <Setter Property="Padding" Value="15,8" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
@@ -146,8 +145,8 @@
             <Setter Property="BorderThickness" Value="1.2" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="FontSize" Value="12.5" />
-            <Setter Property="MinHeight" Value="36" />
-            <Setter Property="Padding" Value="13,7" />
+            <Setter Property="MinHeight" Value="35" />
+            <Setter Property="Padding" Value="12,6" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -190,7 +189,7 @@
             <Setter Property="BorderThickness" Value="1.5" />
             <Setter Property="Padding" Value="12,10" />
             <Setter Property="Margin" Value="0,0,8,8" />
-            <Setter Property="MinHeight" Value="56" />
+            <Setter Property="MinHeight" Value="58" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="Template">
@@ -251,7 +250,7 @@
             <Setter Property="BorderThickness" Value="1.2" />
             <Setter Property="Padding" Value="10,7" />
             <Setter Property="FontSize" Value="13" />
-            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="MinHeight" Value="35" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -307,7 +306,7 @@
             <Setter Property="BorderThickness" Value="1.2" />
             <Setter Property="Padding" Value="10,7" />
             <Setter Property="FontSize" Value="13" />
-            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="MinHeight" Value="35" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
             <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
@@ -482,465 +481,452 @@
     <!-- Original Decluttered Studio Shell (5 Focused Sections) -->
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="222" MinWidth="196" MaxWidth="252" />
+            <ColumnDefinition Width="218" MinWidth="190" MaxWidth="248" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
         <!-- LEFT NAVIGATION RAIL -->
         <Border Grid.Column="0" Background="{DynamicResource BgRail}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,1.2,0" Padding="14,16">
             <DockPanel>
-                <!-- Brand & Live Pill -->
-                <StackPanel DockPanel.Dock="Top" Margin="2,0,2,16">
+                <!-- Brand + Interactive Demo / Test Canvas Button (Replaces old Stylus Ready badge) -->
+                <StackPanel DockPanel.Dock="Top" Margin="2,0,2,18">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Image x:Name="HeaderAppIcon" Width="38" Height="38" Margin="0,0,11,0" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" />
+                        <Image x:Name="HeaderAppIcon" Width="40" Height="40" Margin="0,0,11,0" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" />
                         <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="TatchiPen Ringu" FontSize="16.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" />
+                            <TextBlock Text="TatchiPen Ringu" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" />
                             <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                                <TextBlock x:Name="VersionBadge" Text="v2.0.0" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" />
-                                <TextBlock Text=" • Pen Only" FontSize="12" Foreground="{DynamicResource TextMuted}" />
+                                <TextBlock x:Name="VersionBadge" Text="v3.0.0" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" />
+                                <TextBlock Text=" • Pen Only" FontSize="11.5" Foreground="{DynamicResource TextMuted}" />
                             </StackPanel>
                         </StackPanel>
                     </StackPanel>
 
-                    <Border x:Name="HeaderStatusBadge" Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1.2"
-                            CornerRadius="10" Padding="10,7" Margin="0,12,0,0">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Ellipse x:Name="HeaderStatusDot" Width="8" Height="8" Fill="#10B981" Margin="0,0,8,0" VerticalAlignment="Center" />
-                            <TextBlock x:Name="HeaderStatusText" Text="Stylus Ready" FontSize="12.5" Foreground="{DynamicResource TextPrimary}" FontWeight="SemiBold" />
+                    <Button x:Name="BtnOpenDemoCanvas" Style="{StaticResource AccentOutlineBtn}" Margin="0,14,0,0" MinHeight="40" Padding="10,7"
+                            Click="OpenDemoCanvas_Click" auto:AutomationProperties.Name="Interactive Demo Canvas">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                            <Path Data="M4 17L10 11L14 15L20 7 M16 7H20V11" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.9"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                  Width="15" Height="15" Stretch="Uniform" Margin="0,0,7,0" VerticalAlignment="Center" />
+                            <TextBlock Text="Interactive Demo Canvas" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center" />
                         </StackPanel>
-                    </Border>
+                    </Button>
                 </StackPanel>
 
-                <!-- Bottom Quick Theme + Open Wheel -->
-                <StackPanel DockPanel.Dock="Bottom" Margin="2,14,2,0">
-                    <!-- Quick App Theme Switch: Follow Windows System / Dark / Light -->
-                    <TextBlock Text="APP THEME" Style="{StaticResource KickerText}" Margin="4,0,0,5" />
-                    <Border Background="{DynamicResource BgInput}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1.2" CornerRadius="10" Padding="3" Margin="0,0,0,10">
-                        <UniformGrid Columns="3">
-                            <Button x:Name="BtnThemeSystem" Content="System" MinHeight="31" Padding="4,4" FontSize="12" Style="{StaticResource SecondaryBtn}" BorderThickness="0" Click="ThemeMode_Click" Tag="System" />
-                            <Button x:Name="BtnThemeDark" Content="Dark" MinHeight="31" Padding="4,4" FontSize="12" Style="{StaticResource SecondaryBtn}" BorderThickness="0" Click="ThemeMode_Click" Tag="Dark" />
-                            <Button x:Name="BtnThemeLight" Content="Light" MinHeight="31" Padding="4,4" FontSize="12" Style="{StaticResource SecondaryBtn}" BorderThickness="0" Click="ThemeMode_Click" Tag="Light" />
-                        </UniformGrid>
-                    </Border>
-
-                    <Button Content="Preview Stylus Wheel" Style="{StaticResource PrimaryBtn}" Click="TestRing_Click"
-                            auto:AutomationProperties.Name="Preview Stylus Wheel" />
-                    <TextBlock Text="Responds to stylus only (Esc or barrel button closes)."
-                               FontSize="11" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Margin="2,7,2,0" />
+                <!-- Clean Minimal Footer -->
+                <StackPanel DockPanel.Dock="Bottom" Margin="4,12,4,0">
+                    <TextBlock Text="Strictly PT_PEN stylus wheel • 0% idle CPU" FontSize="11" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" />
                 </StackPanel>
 
-                <!-- 5 Essential Navigation Sections -->
+                <!-- 5 Navigation Sections -->
                 <StackPanel VerticalAlignment="Top">
                     <TextBlock Text="STUDIO" Style="{StaticResource KickerText}" Margin="8,0,0,6" />
                     <Button x:Name="NavAppearance" Content="Appearance &amp; Wheel" Style="{StaticResource NavBtn}" Click="NavButton_Click" Tag="0" />
                     <Button x:Name="NavStylus" Content="Stylus &amp; Pen Lock" Style="{StaticResource NavBtn}" Click="NavButton_Click" Tag="1" />
                     <Button x:Name="NavEditor" Content="Ring Editor" Style="{StaticResource NavBtn}" Click="NavButton_Click" Tag="2" />
-                    <Button x:Name="NavApps" Content="Apps &amp; Startup" Style="{StaticResource NavBtn}" Click="NavButton_Click" Tag="3" />
+                    <Button x:Name="NavSettings" Content="Settings" Style="{StaticResource NavBtn}" Click="NavButton_Click" Tag="3" />
                     <Button x:Name="NavAbout" Content="About &amp; Updates" Style="{StaticResource NavBtn}" Click="NavButton_Click" Tag="4" />
                 </StackPanel>
             </DockPanel>
         </Border>
 
         <!-- MAIN CONTENT WORKSPACE -->
-        <Grid Grid.Column="1" Margin="22,18,20,16">
+        <Grid Grid.Column="1" Margin="20,16,18,14">
 
-            <!-- PAGE 0: APPEARANCE, 6 WHEEL STYLES & FIXED COLOR WHEEL -->
-            <Grid x:Name="PageAppearance" Visibility="Visible">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
-
-                <StackPanel Grid.Row="0">
+            <!-- =================================================================== -->
+            <!-- PAGE 0: APPEARANCE, 6 WHEEL STYLES, COLOR WHEEL & CUSTOM SWATCHES  -->
+            <!-- =================================================================== -->
+            <ScrollViewer x:Name="PageAppearance" VerticalScrollBarVisibility="Auto" Padding="0,0,6,0" Visibility="Visible">
+                <StackPanel>
                     <TextBlock Text="Appearance &amp; Wheel Style" Style="{StaticResource PageTitle}" />
-                    <TextBlock Text="Choose Light or Dark mode, pick from 6 distinct wheel architectures, and select any accent color on the Color Wheel." Style="{StaticResource PageSubtitle}" />
-                </StackPanel>
+                    <TextBlock Text="Choose from 6 distinct wheel styles, pick any accent color on the Color Wheel (auto-saved to your custom swatches), and live-recolor the Concept B icon across your tray and taskbar." Style="{StaticResource PageSubtitle}" />
 
-                <Grid Grid.Row="1">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="0.72*" MinWidth="220" MaxWidth="320" />
-                        <ColumnDefinition Width="14" />
-                        <ColumnDefinition Width="1.45*" MinWidth="330" />
-                    </Grid.ColumnDefinitions>
+                    <Grid x:Name="AppearanceLayoutGrid">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition x:Name="AppColLeft" Width="286" />
+                            <ColumnDefinition x:Name="AppColGap" Width="14" />
+                            <ColumnDefinition x:Name="AppColRight" Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
 
-                    <!-- Left: Live Wheel Preview -->
-                    <Border Grid.Column="0" Style="{StaticResource CardStyle}" Margin="0">
-                        <DockPanel>
-                            <StackPanel DockPanel.Dock="Top">
+                        <!-- Live Wheel Preview Card -->
+                        <Border x:Name="AppearancePreviewCard" Grid.Row="0" Grid.Column="0" Style="{StaticResource CardStyle}" VerticalAlignment="Top">
+                            <StackPanel>
                                 <TextBlock Text="LIVE WHEEL PREVIEW" Style="{StaticResource KickerText}" />
-                                <TextBlock x:Name="LblActiveStyleSummary" Text="Minimal Open • Dark • 1.05x" FontSize="12.5" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" Margin="0,0,0,10" TextWrapping="Wrap" />
+                                <TextBlock x:Name="LblActiveStyleSummary" Text="Minimal Open • System • 1.05x" FontSize="12.5" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" Margin="0,0,0,10" TextWrapping="Wrap" />
+
+                                <Border x:Name="StylePreviewBackdrop" Background="#0D121B" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1.2" CornerRadius="12" ClipToBounds="True" Padding="8" Height="244">
+                                    <Viewbox Stretch="Uniform">
+                                        <Canvas x:Name="StylePreviewCanvas" Width="280" Height="280" ClipToBounds="True" />
+                                    </Viewbox>
+                                </Border>
+
+                                <Button Content="Reset Style Defaults" Style="{StaticResource SecondaryBtn}" Margin="0,12,0,0" Click="ResetWheelStyle_Click" />
                             </StackPanel>
+                        </Border>
 
-                            <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
-                                <Button Content="Reset Style Defaults" Style="{StaticResource SecondaryBtn}" Click="ResetWheelStyle_Click" />
-                            </StackPanel>
-
-                            <Border x:Name="StylePreviewBackdrop" Background="#0D121B" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1.2" CornerRadius="12" ClipToBounds="True" Padding="8">
-                                <Viewbox Stretch="Uniform">
-                                    <Canvas x:Name="StylePreviewCanvas" Width="280" Height="280" ClipToBounds="True" />
-                                </Viewbox>
-                            </Border>
-                        </DockPanel>
-                    </Border>
-
-                    <!-- Right: 6 Distinct Wheel Styles + Fixed Color Wheel + Size -->
-                    <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" Padding="0,0,6,0">
-                        <StackPanel>
+                        <!-- Right / Bottom Controls Stack -->
+                        <StackPanel x:Name="AppearanceControlsStack" Grid.Row="0" Grid.Column="2">
+                            <!-- 6 Must-Have Wheel Styles -->
                             <Border Style="{StaticResource CardStyle}">
                                 <StackPanel>
                                     <TextBlock Text="WHEEL STYLES (6 DISTINCT ARCHITECTURES)" Style="{StaticResource KickerText}" />
-                                    <UniformGrid Columns="2">
+                                    <UniformGrid x:Name="WheelStylesUniformGrid" Columns="2">
                                         <Button x:Name="BtnStyleMinimal" Style="{StaticResource PresetBtn}" Click="WheelStyle_Click" Tag="MinimalOpen">
                                             <StackPanel>
                                                 <DockPanel>
-                                                    <Border x:Name="DotStyleMinimal" DockPanel.Dock="Left" Width="12" Height="12" CornerRadius="6" Background="#2574F5" Margin="0,0,7,0" VerticalAlignment="Center" />
+                                                    <Border x:Name="DotStyleMinimal" DockPanel.Dock="Left" Width="12" Height="12" CornerRadius="6" Background="#4C9AFF" Margin="0,0,7,0" VerticalAlignment="Center" />
                                                     <TextBlock Text="Minimal Open (Default)" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis" />
                                                 </DockPanel>
-                                                <TextBlock Text="Frameless floating circles • Max canvas view" FontSize="11.5" Foreground="{DynamicResource TextMuted}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                                <TextBlock Text="Frameless floating circles • Max canvas visibility" FontSize="11.5" Foreground="{DynamicResource TextMuted}" Margin="0,4,0,0" TextWrapping="Wrap" />
                                             </StackPanel>
                                         </Button>
 
-                                        <Button x:Name="BtnStyleSoftPills" Style="{StaticResource PresetBtn}" Margin="0,0,0,8" Click="WheelStyle_Click" Tag="SoftPills">
+                                        <Button x:Name="BtnStyleFloating" Style="{StaticResource PresetBtn}" Margin="0,0,0,8" Click="WheelStyle_Click" Tag="FloatingBubbles">
                                             <StackPanel>
                                                 <DockPanel>
-                                                    <Border x:Name="DotStyleSoftPills" DockPanel.Dock="Left" Width="12" Height="12" CornerRadius="3.5" Background="#2574F5" Margin="0,0,7,0" VerticalAlignment="Center" />
-                                                    <TextBlock Text="Soft Pills" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis" />
+                                                    <Border x:Name="DotStyleFloating" DockPanel.Dock="Left" Width="12" Height="12" CornerRadius="6" Background="#4C9AFF" Margin="0,0,7,0" VerticalAlignment="Center" />
+                                                    <TextBlock Text="Floating Bubbles" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis" />
                                                 </DockPanel>
-                                                <TextBlock Text="Rounded squircle pads on an airy frosted band" FontSize="11.5" Foreground="{DynamicResource TextMuted}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                                <TextBlock Text="Glass bubbles with gentle ambient floating motion" FontSize="11.5" Foreground="{DynamicResource TextMuted}" Margin="0,4,0,0" TextWrapping="Wrap" />
                                             </StackPanel>
                                         </Button>
 
-                                        <Button x:Name="BtnStyleSegmented" Style="{StaticResource PresetBtn}" Click="WheelStyle_Click" Tag="SegmentedArc">
+                                        <Button x:Name="BtnStyleRealIcons" Style="{StaticResource PresetBtn}" Click="WheelStyle_Click" Tag="RealAppIcons">
                                             <StackPanel>
                                                 <DockPanel>
-                                                    <Border x:Name="DotStyleSegmented" DockPanel.Dock="Left" Width="12" Height="12" CornerRadius="6" Background="#2574F5" Margin="0,0,7,0" VerticalAlignment="Center" />
+                                                    <Border x:Name="DotStyleRealIcons" DockPanel.Dock="Left" Width="12" Height="12" CornerRadius="3.5" Background="#4C9AFF" Margin="0,0,7,0" VerticalAlignment="Center" />
+                                                    <TextBlock Text="Real App Icons" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis" />
+                                                </DockPanel>
+                                                <TextBlock Text="Authentic Xournal++ toolbar SVG icons on clean cards" FontSize="11.5" Foreground="{DynamicResource TextMuted}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </Button>
+
+                                        <Button x:Name="BtnStyleSegmented" Style="{StaticResource PresetBtn}" Margin="0,0,0,8" Click="WheelStyle_Click" Tag="SegmentedArc">
+                                            <StackPanel>
+                                                <DockPanel>
+                                                    <Border x:Name="DotStyleSegmented" DockPanel.Dock="Left" Width="12" Height="12" CornerRadius="6" Background="#4C9AFF" Margin="0,0,7,0" VerticalAlignment="Center" />
                                                     <TextBlock Text="Segmented Arc" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis" />
                                                 </DockPanel>
-                                                <TextBlock Text="Sculpted floating arc petals with crisp seams" FontSize="11.5" Foreground="{DynamicResource TextMuted}" Margin="0,4,0,0" TextWrapping="Wrap" />
-                                            </StackPanel>
-                                        </Button>
-
-                                        <Button x:Name="BtnStyleOrbit" Style="{StaticResource PresetBtn}" Margin="0,0,0,8" Click="WheelStyle_Click" Tag="OrbitNodes">
-                                            <StackPanel>
-                                                <DockPanel>
-                                                    <Border x:Name="DotStyleOrbit" DockPanel.Dock="Left" Width="12" Height="12" CornerRadius="6" Background="#2574F5" Margin="0,0,7,0" VerticalAlignment="Center" />
-                                                    <TextBlock Text="Orbit Nodes" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis" />
-                                                </DockPanel>
-                                                <TextBlock Text="Geometric compass track connecting sleek nodes" FontSize="11.5" Foreground="{DynamicResource TextMuted}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                                <TextBlock Text="Sculpted floating annular arc petals with crisp seams" FontSize="11.5" Foreground="{DynamicResource TextMuted}" Margin="0,4,0,0" TextWrapping="Wrap" />
                                             </StackPanel>
                                         </Button>
 
                                         <Button x:Name="BtnStylePrecision" Style="{StaticResource PresetBtn}" Click="WheelStyle_Click" Tag="PrecisionDials">
                                             <StackPanel>
                                                 <DockPanel>
-                                                    <Border x:Name="DotStylePrecision" DockPanel.Dock="Left" Width="12" Height="12" CornerRadius="2" Background="#2574F5" Margin="0,0,7,0" VerticalAlignment="Center" />
+                                                    <Border x:Name="DotStylePrecision" DockPanel.Dock="Left" Width="12" Height="12" CornerRadius="2" Background="#4C9AFF" Margin="0,0,7,0" VerticalAlignment="Center" />
                                                     <TextBlock Text="Precision Dials" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis" />
                                                 </DockPanel>
-                                                <TextBlock Text="Chamfered octagonal architectural tool pads" FontSize="11.5" Foreground="{DynamicResource TextMuted}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                                <TextBlock Text="Chamfered octagonal architectural tool dials" FontSize="11.5" Foreground="{DynamicResource TextMuted}" Margin="0,4,0,0" TextWrapping="Wrap" />
                                             </StackPanel>
                                         </Button>
 
                                         <Button x:Name="BtnStyleIcon" Style="{StaticResource PresetBtn}" Margin="0,0,0,8" Click="WheelStyle_Click" Tag="IconSignature">
                                             <StackPanel>
                                                 <DockPanel>
-                                                    <Border x:Name="DotStyleIcon" DockPanel.Dock="Left" Width="12" Height="12" CornerRadius="3" Background="#2574F5" Margin="0,0,7,0" VerticalAlignment="Center" />
+                                                    <Border x:Name="DotStyleIcon" DockPanel.Dock="Left" Width="12" Height="12" CornerRadius="3" Background="#4C9AFF" Margin="0,0,7,0" VerticalAlignment="Center" />
                                                     <TextBlock Text="Icon Signature" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis" />
                                                 </DockPanel>
-                                                <TextBlock Text="Alternating matte &amp; accent segments like app icon" FontSize="11.5" Foreground="{DynamicResource TextMuted}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                                <TextBlock Text="Segmented matte charcoal &amp; accent ring like app icon" FontSize="11.5" Foreground="{DynamicResource TextMuted}" Margin="0,4,0,0" TextWrapping="Wrap" />
                                             </StackPanel>
                                         </Button>
                                     </UniformGrid>
 
-                                    <!-- Independent Per-Wheel-Style Theme Override (System / Dark / Light) -->
-                                    <DockPanel Margin="0,8,0,0" LastChildFill="True">
-                                        <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,12,0">
+                                    <!-- Wheel Theme Override (WrapPanel prevents clipping when resized!) -->
+                                    <WrapPanel Margin="0,8,0,0" VerticalAlignment="Center">
+                                        <StackPanel Margin="0,0,16,6" VerticalAlignment="Center">
                                             <TextBlock Text="Wheel Appearance Mode" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" />
-                                            <TextBlock Text="Follow Windows theme or override the wheel independently" FontSize="11" Foreground="{DynamicResource TextMuted}" />
+                                            <TextBlock Text="Follow Windows theme or override the wheel independently" FontSize="11" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" />
                                         </StackPanel>
-                                        <Border DockPanel.Dock="Right" HorizontalAlignment="Right" Width="210" Background="{DynamicResource BgInput}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1.2" CornerRadius="9" Padding="3">
+                                        <Border Width="210" Background="{DynamicResource BgInput}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1.2" CornerRadius="9" Padding="3" VerticalAlignment="Center">
                                             <UniformGrid Columns="3">
                                                 <Button x:Name="BtnWheelThemeSystem" Content="System" MinHeight="28" Padding="4,3" FontSize="11.5" Style="{StaticResource SecondaryBtn}" BorderThickness="0" Click="WheelThemeMode_Click" Tag="System" />
                                                 <Button x:Name="BtnWheelThemeDark" Content="Dark" MinHeight="28" Padding="4,3" FontSize="11.5" Style="{StaticResource SecondaryBtn}" BorderThickness="0" Click="WheelThemeMode_Click" Tag="Dark" />
                                                 <Button x:Name="BtnWheelThemeLight" Content="Light" MinHeight="28" Padding="4,3" FontSize="11.5" Style="{StaticResource SecondaryBtn}" BorderThickness="0" Click="WheelThemeMode_Click" Tag="Light" />
                                             </UniformGrid>
                                         </Border>
-                                    </DockPanel>
+                                    </WrapPanel>
                                 </StackPanel>
                             </Border>
 
-                            <!-- Fixed Interactive HSV Color Wheel -->
+                            <!-- Accent Color Wheel + Auto-Saved Custom Color Swatches Palette -->
                             <Border Style="{StaticResource CardStyle}">
                                 <StackPanel>
-                                    <TextBlock Text="ACCENT COLOR WHEEL (STYLES EVERY WHEEL &amp; UI)" Style="{StaticResource KickerText}" />
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="16" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
+                                    <TextBlock Text="ACCENT COLOR WHEEL &amp; AUTO-SAVED CUSTOM SWATCHES" Style="{StaticResource KickerText}" />
+                                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <local:ColorWheelControl x:Name="WheelAccentColorPicker" Width="146" Height="146" Margin="0,0,18,10" VerticalAlignment="Center" />
 
-                                        <local:ColorWheelControl x:Name="WheelAccentColorPicker" Grid.Column="0" Width="148" Height="148" VerticalAlignment="Center" />
-
-                                        <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                        <StackPanel Width="290" VerticalAlignment="Center">
                                             <DockPanel Margin="0,0,0,10">
-                                                <Border x:Name="ActiveColorChip" DockPanel.Dock="Left" Width="32" Height="32" CornerRadius="9" Background="#2574F5" BorderBrush="{DynamicResource BorderStrong}" BorderThickness="1.4" Margin="0,0,10,0" />
+                                                <Border x:Name="ActiveColorChip" DockPanel.Dock="Left" Width="32" Height="32" CornerRadius="9" Background="#4C9AFF" BorderBrush="{DynamicResource BorderStrong}" BorderThickness="1.4" Margin="0,0,10,0" />
                                                 <StackPanel VerticalAlignment="Center">
-                                                    <TextBlock Text="Selected Accent" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis" />
-                                                    <TextBlock x:Name="LblSelectedColorHex" Text="#2574F5 • All 6 styles" FontSize="11.5" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" />
+                                                    <TextBlock Text="Selected Accent (Live Icon + Wheel)" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock x:Name="LblSelectedColorHex" Text="#4C9AFF • All 6 styles + App Icon" FontSize="11.5" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" />
                                                 </StackPanel>
                                             </DockPanel>
 
                                             <Grid>
-                                                <TextBlock Text="Brightness" FontSize="12.5" Foreground="{DynamicResource TextSecondary}" />
-                                                <TextBlock x:Name="LblColorBrightness" Text="96%" HorizontalAlignment="Right" Foreground="{DynamicResource AccentBrush}" FontWeight="Bold" FontSize="12.5" />
+                                                <TextBlock Text="Brightness" FontSize="12" Foreground="{DynamicResource TextSecondary}" />
+                                                <TextBlock x:Name="LblColorBrightness" Text="100%" HorizontalAlignment="Right" Foreground="{DynamicResource AccentBrush}" FontWeight="Bold" FontSize="12" />
                                             </Grid>
-                                            <Slider x:Name="SldColorBrightness" Minimum="0.35" Maximum="1.00" Value="0.96" TickFrequency="0.02" ValueChanged="ColorBrightness_Changed" Margin="0,2,0,10" />
+                                            <Slider x:Name="SldColorBrightness" Minimum="0.35" Maximum="1.00" Value="1.00" TickFrequency="0.02" ValueChanged="ColorBrightness_Changed" Margin="0,2,0,8" />
 
-                                            <TextBlock Text="Quick Colors" Style="{StaticResource FieldLabel}" Margin="0,0,0,5" />
+                                            <TextBlock Text="Preset Swatches" Style="{StaticResource FieldLabel}" Margin="0,0,0,5" />
                                             <WrapPanel>
-                                                <Button Style="{StaticResource SecondaryBtn}" MinHeight="28" Width="30" Height="28" Padding="0" Margin="0,0,6,6" Background="#2574F5" BorderBrush="#E2E8F0" Tag="#2574F5" Click="QuickAccentSwatch_Click" ToolTip="Cobalt Blue" />
-                                                <Button Style="{StaticResource SecondaryBtn}" MinHeight="28" Width="30" Height="28" Padding="0" Margin="0,0,6,6" Background="#0EA5E9" BorderBrush="#E2E8F0" Tag="#0EA5E9" Click="QuickAccentSwatch_Click" ToolTip="Ocean Sky" />
-                                                <Button Style="{StaticResource SecondaryBtn}" MinHeight="28" Width="30" Height="28" Padding="0" Margin="0,0,6,6" Background="#10B981" BorderBrush="#E2E8F0" Tag="#10B981" Click="QuickAccentSwatch_Click" ToolTip="Emerald" />
-                                                <Button Style="{StaticResource SecondaryBtn}" MinHeight="28" Width="30" Height="28" Padding="0" Margin="0,0,6,6" Background="#F59E0B" BorderBrush="#E2E8F0" Tag="#F59E0B" Click="QuickAccentSwatch_Click" ToolTip="Amber" />
-                                                <Button Style="{StaticResource SecondaryBtn}" MinHeight="28" Width="30" Height="28" Padding="0" Margin="0,0,6,6" Background="#F43F5E" BorderBrush="#E2E8F0" Tag="#F43F5E" Click="QuickAccentSwatch_Click" ToolTip="Rose" />
-                                                <Button Style="{StaticResource SecondaryBtn}" MinHeight="28" Width="30" Height="28" Padding="0" Margin="0,0,6,6" Background="#8B5CF6" BorderBrush="#E2E8F0" Tag="#8B5CF6" Click="QuickAccentSwatch_Click" ToolTip="Violet" />
-                                                <Button Style="{StaticResource SecondaryBtn}" MinHeight="28" Width="30" Height="28" Padding="0" Margin="0,0,6,6" Background="#EC4899" BorderBrush="#E2E8F0" Tag="#EC4899" Click="QuickAccentSwatch_Click" ToolTip="Magenta" />
-                                                <Button Style="{StaticResource SecondaryBtn}" MinHeight="28" Width="30" Height="28" Padding="0" Margin="0,0,0,6" Background="#14B8A6" BorderBrush="#E2E8F0" Tag="#14B8A6" Click="QuickAccentSwatch_Click" ToolTip="Teal" />
+                                                <Button Style="{StaticResource SecondaryBtn}" MinHeight="26" Width="28" Height="26" Padding="0" Margin="0,0,6,6" Background="#4C9AFF" BorderBrush="#E2E8F0" Tag="#4C9AFF" Click="QuickAccentSwatch_Click" ToolTip="Electric Blue" />
+                                                <Button Style="{StaticResource SecondaryBtn}" MinHeight="26" Width="28" Height="26" Padding="0" Margin="0,0,6,6" Background="#0EA5E9" BorderBrush="#E2E8F0" Tag="#0EA5E9" Click="QuickAccentSwatch_Click" ToolTip="Ocean Sky" />
+                                                <Button Style="{StaticResource SecondaryBtn}" MinHeight="26" Width="28" Height="26" Padding="0" Margin="0,0,6,6" Background="#10B981" BorderBrush="#E2E8F0" Tag="#10B981" Click="QuickAccentSwatch_Click" ToolTip="Emerald" />
+                                                <Button Style="{StaticResource SecondaryBtn}" MinHeight="26" Width="28" Height="26" Padding="0" Margin="0,0,6,6" Background="#F59E0B" BorderBrush="#E2E8F0" Tag="#F59E0B" Click="QuickAccentSwatch_Click" ToolTip="Amber" />
+                                                <Button Style="{StaticResource SecondaryBtn}" MinHeight="26" Width="28" Height="26" Padding="0" Margin="0,0,6,6" Background="#F43F5E" BorderBrush="#E2E8F0" Tag="#F43F5E" Click="QuickAccentSwatch_Click" ToolTip="Rose" />
+                                                <Button Style="{StaticResource SecondaryBtn}" MinHeight="26" Width="28" Height="26" Padding="0" Margin="0,0,6,6" Background="#8B5CF6" BorderBrush="#E2E8F0" Tag="#8B5CF6" Click="QuickAccentSwatch_Click" ToolTip="Violet" />
+                                                <Button Style="{StaticResource SecondaryBtn}" MinHeight="26" Width="28" Height="26" Padding="0" Margin="0,0,6,6" Background="#EC4899" BorderBrush="#E2E8F0" Tag="#EC4899" Click="QuickAccentSwatch_Click" ToolTip="Magenta" />
+                                                <Button Style="{StaticResource SecondaryBtn}" MinHeight="26" Width="28" Height="26" Padding="0" Margin="0,0,0,6" Background="#14B8A6" BorderBrush="#E2E8F0" Tag="#14B8A6" Click="QuickAccentSwatch_Click" ToolTip="Teal" />
                                             </WrapPanel>
                                         </StackPanel>
-                                    </Grid>
+                                    </WrapPanel>
+
+                                    <!-- Auto-Saved Custom Swatches Palette -->
+                                    <Border Background="{DynamicResource BgInput}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1.1" CornerRadius="10" Padding="11,9" Margin="0,6,0,0">
+                                        <StackPanel>
+                                            <DockPanel Margin="0,0,0,6">
+                                                <Button DockPanel.Dock="Right" Content="+ Save Current" Style="{StaticResource SecondaryBtn}" MinHeight="26" Padding="9,3" FontSize="11.5" Click="SaveCurrentSwatch_Click" />
+                                                <TextBlock Text="Saved Custom Colors (auto-saved when picking on Color Wheel • right-click to remove)" FontSize="11.5" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" />
+                                            </DockPanel>
+                                            <WrapPanel x:Name="CustomSwatchesPanel" />
+                                            <TextBlock x:Name="LblNoCustomSwatches" Text="Pick any color on the Color Wheel above to save it here automatically." FontSize="11.5" Foreground="{DynamicResource TextMuted}" />
+                                        </StackPanel>
+                                    </Border>
                                 </StackPanel>
                             </Border>
 
-                            <!-- Essential Wheel Size & Motion Only (Zero Bloat) -->
+                            <!-- Wheel Size & Motion -->
                             <Border Style="{StaticResource CardStyle}" Margin="0">
                                 <StackPanel>
-                                    <TextBlock Text="WHEEL SIZE &amp; READOUT" Style="{StaticResource KickerText}" />
+                                    <TextBlock Text="WHEEL SIZE &amp; MOTION" Style="{StaticResource KickerText}" />
                                     <Grid>
-                                        <TextBlock Text="Wheel Size (locked — pen drags never rescale the wheel)" FontSize="13" Foreground="{DynamicResource TextPrimary}" />
+                                        <TextBlock Text="Wheel Size (locked — pen drags never rescale the wheel)" FontSize="12.5" Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap" Margin="0,0,50,0" />
                                         <TextBlock x:Name="LblRingScale" Text="1.05x" HorizontalAlignment="Right" Foreground="{DynamicResource AccentBrush}" FontWeight="Bold" FontSize="13" />
                                     </Grid>
                                     <Slider x:Name="SldRingScale" Minimum="0.80" Maximum="1.35" TickFrequency="0.05" IsSnapToTickEnabled="True" ValueChanged="SliderSetting_Changed" Margin="0,2,0,8" />
 
                                     <CheckBox x:Name="ChkShowCenterReadout" Content="Show single hover label inside the center circle" Checked="SettingCheckChanged" Unchecked="SettingCheckChanged" />
-                                    <CheckBox x:Name="ChkReducedMotion" Content="Reduced motion (instant open/close without springs)" Checked="SettingCheckChanged" Unchecked="SettingCheckChanged" />
+                                    <CheckBox x:Name="ChkReducedMotion" Content="Reduced motion (instant open/close and pause bubble float)" Checked="SettingCheckChanged" Unchecked="SettingCheckChanged" />
                                 </StackPanel>
                             </Border>
                         </StackPanel>
-                    </ScrollViewer>
-                </Grid>
-            </Grid>
-
-            <!-- PAGE 1: STYLUS TRIGGER, PEN LOCK & LIVE TESTER -->
-            <Grid x:Name="PageStylus" Visibility="Collapsed">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
-
-                <StackPanel Grid.Row="0">
-                    <TextBlock Text="Stylus Trigger, Pen Lock &amp; Live Tester" Style="{StaticResource PageTitle}" />
-                    <TextBlock Text="Strictly stylus-only controls — mouse clicks and finger touches never trigger or interact with the wheel." Style="{StaticResource PageSubtitle}" />
+                    </Grid>
                 </StackPanel>
+            </ScrollViewer>
 
-                <Grid Grid.Row="1">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="1.0*" MinWidth="320" />
-                        <ColumnDefinition Width="14" />
-                        <ColumnDefinition Width="1.05*" MinWidth="320" />
-                    </Grid.ColumnDefinitions>
+            <!-- =================================================================== -->
+            <!-- PAGE 1: STYLUS TRIGGER (SMART MPP 2.0 AUTO-DETECT) & TOUCH LOCK     -->
+            <!-- =================================================================== -->
+            <ScrollViewer x:Name="PageStylus" VerticalScrollBarVisibility="Auto" Padding="0,0,6,0" Visibility="Collapsed">
+                <StackPanel>
+                    <TextBlock Text="Stylus Trigger, Touch Lock &amp; Live Telemetry" Style="{StaticResource PageTitle}" />
+                    <TextBlock Text="Strictly stylus-only (PT_PEN). Bind any working physical button on your stylus in one tap, and lock accidental finger scroll/zoom without blocking Xournal++ rulers." Style="{StaticResource PageSubtitle}" />
 
-                    <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" Padding="0,0,6,0">
-                        <StackPanel>
-                            <!-- 1-Tap Stylus Button Picker -->
+                    <Grid x:Name="StylusLayoutGrid">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition x:Name="StyColLeft" Width="1.0*" />
+                            <ColumnDefinition x:Name="StyColGap" Width="14" />
+                            <ColumnDefinition x:Name="StyColRight" Width="1.05*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <!-- Left / Top: Smart Auto-Detect Binding + Ruler-Safe Touch Lock -->
+                        <StackPanel x:Name="StylusLeftStack" Grid.Row="0" Grid.Column="0">
                             <Border Style="{StaticResource CardStyle}">
                                 <StackPanel>
-                                    <TextBlock Text="STYLUS TRIGGER BUTTON" Style="{StaticResource KickerText}" />
-                                    <UniformGrid Columns="2">
-                                        <Button x:Name="BtnTrigFrontSide" Style="{StaticResource PresetBtn}" Click="TriggerButtonCard_Click" Tag="FirstBarrelButton">
-                                            <StackPanel>
-                                                <TextBlock Text="Front Side Button" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" />
-                                                <TextBlock Text="Lower barrel • Eraser stays free" FontSize="11.5" Foreground="{DynamicResource TextMuted}" Margin="0,3,0,0" TextWrapping="Wrap" />
-                                            </StackPanel>
-                                        </Button>
-
-                                        <Button x:Name="BtnTrigBackSide" Style="{StaticResource PresetBtn}" Margin="0,0,0,8" Click="TriggerButtonCard_Click" Tag="BackEraserButton">
-                                            <StackPanel>
-                                                <TextBlock Text="Back Side Button" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" />
-                                                <TextBlock Text="Upper side / eraser barrel" FontSize="11.5" Foreground="{DynamicResource TextMuted}" Margin="0,3,0,0" TextWrapping="Wrap" />
-                                            </StackPanel>
-                                        </Button>
-
-                                        <Button x:Name="BtnTrigTopCap" Style="{StaticResource PresetBtn}" Click="TriggerButtonCard_Click" Tag="TopCapButton">
-                                            <StackPanel>
-                                                <TextBlock Text="Top / Cap Button" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" />
-                                                <TextBlock Text="Tail / top cap button" FontSize="11.5" Foreground="{DynamicResource TextMuted}" Margin="0,3,0,0" TextWrapping="Wrap" />
-                                            </StackPanel>
-                                        </Button>
-
-                                        <Button x:Name="BtnTrigBothSide" Style="{StaticResource PresetBtn}" Margin="0,0,0,8" Click="TriggerButtonCard_Click" Tag="BothButtons">
-                                            <StackPanel>
-                                                <TextBlock Text="Both Side Buttons" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" />
-                                                <TextBlock Text="Press both barrel switches" FontSize="11.5" Foreground="{DynamicResource TextMuted}" Margin="0,3,0,0" TextWrapping="Wrap" />
-                                            </StackPanel>
-                                        </Button>
-                                    </UniformGrid>
-
-                                    <TextBlock Text="Activation Gesture" Style="{StaticResource FieldLabel}" Margin="0,6,0,5" />
-                                    <ComboBox x:Name="CmbTriggerGesture" SelectionChanged="TriggerConfig_Changed">
-                                        <ComboBoxItem Content="Hover Short Press (press &amp; release)" Tag="HoverShortPress" />
-                                        <ComboBoxItem Content="Hover Hold (press &amp; hold)" Tag="HoverHold" />
-                                        <ComboBoxItem Content="Hover Double-Tap (quick double-tap)" Tag="HoverDoubleTap" />
-                                    </ComboBox>
-
-                                    <Border Background="{DynamicResource BgInput}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1.2" CornerRadius="10" Padding="12,10" Margin="0,12,0,0">
+                                    <TextBlock Text="SMART STYLUS BUTTON BINDING (HP MPP 2.0 COMPATIBLE)" Style="{StaticResource KickerText}" />
+                                    <Border Background="{DynamicResource BgInput}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1.3" CornerRadius="11" Padding="13,11">
                                         <StackPanel>
-                                            <Grid>
-                                                <TextBlock Text="Mapped HID Usage:" FontSize="12.5" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
-                                                <Border Background="{DynamicResource AccentSoftBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1.1" CornerRadius="6" Padding="8,3" HorizontalAlignment="Right">
-                                                    <TextBlock x:Name="LblMappedFirstUsage" Text="Barrel 1 (0x44)" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" />
+                                            <DockPanel>
+                                                <Border DockPanel.Dock="Right" Background="{DynamicResource AccentSoftBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1.1" CornerRadius="7" Padding="10,4" VerticalAlignment="Center">
+                                                    <TextBlock x:Name="LblMappedFirstUsage" Text="Barrel 1 (0x44)" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" />
                                                 </Border>
-                                            </Grid>
-                                            <TextBlock x:Name="TxtAutoDetectHint" Text="Tap Auto-Detect and press any stylus button while hovering to bind it." FontSize="12" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Margin="0,7,0,9" />
+                                                <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                                                    <TextBlock Text="Active Wheel Trigger" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" />
+                                                    <TextBlock Text="Hover-only trigger • Normal writing &amp; tip eraser stay untouched" FontSize="11.5" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                            </DockPanel>
+
+                                            <TextBlock x:Name="TxtAutoDetectHint" Text="Click '1-Tap Bind Pen Button' and press whichever barrel button on your stylus you want to open the wheel."
+                                                       FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,9,0,10" />
+
                                             <WrapPanel>
-                                                <Button x:Name="BtnAutoDetectFirst" Content="Auto-Detect Pen Button" Style="{StaticResource AccentOutlineBtn}" Margin="0,0,8,4" Click="AutoDetectFirstButton_Click" />
-                                                <Button Content="Reset" Style="{StaticResource SecondaryBtn}" Margin="0,0,0,4" Click="ResetFirstUsage_Click" />
+                                                <Button x:Name="BtnAutoDetectFirst" Content="1-Tap Bind Pen Button" Style="{StaticResource PrimaryBtn}" MinHeight="34" Padding="14,6" Margin="0,0,8,6" Click="AutoDetectFirstButton_Click" />
+                                                <Button x:Name="BtnQuickBarrel1" Content="Barrel 1 (0x44)" Style="{StaticResource SecondaryBtn}" MinHeight="34" Padding="11,6" Margin="0,0,6,6" Tag="0x44" Click="QuickBindUsage_Click" />
+                                                <Button x:Name="BtnQuickInvert" Content="Back / Invert (0x3C)" Style="{StaticResource SecondaryBtn}" MinHeight="34" Padding="11,6" Margin="0,0,6,6" Tag="0x3C" Click="QuickBindUsage_Click" />
+                                                <Button Content="Reset" Style="{StaticResource SecondaryBtn}" MinHeight="34" Padding="10,6" Margin="0,0,0,6" Click="ResetFirstUsage_Click" />
                                             </WrapPanel>
                                         </StackPanel>
                                     </Border>
 
-                                    <CheckBox x:Name="ChkTriggersEnabled" Content="Enable stylus radial wheel triggers" Margin="0,10,0,0" Checked="SettingCheckChanged" Unchecked="SettingCheckChanged" />
+                                    <TextBlock Text="Activation Gesture (while hovering stylus above screen)" Style="{StaticResource FieldLabel}" Margin="0,12,0,5" />
+                                    <ComboBox x:Name="CmbTriggerGesture" SelectionChanged="TriggerConfig_Changed">
+                                        <ComboBoxItem Content="Hover Short Press (Recommended)" Tag="HoverShortPress" />
+                                        <ComboBoxItem Content="Hover Hold (~220ms)" Tag="HoverHold" />
+                                        <ComboBoxItem Content="Hover Double-Tap" Tag="HoverDoubleTap" />
+                                    </ComboBox>
                                 </StackPanel>
                             </Border>
 
-                            <!-- Pen Lock (Zero Snap-Back PT_TOUCH Shield) & Xournal++ Bridge -->
+                            <!-- Ruler-Safe, Zero-Black-Screen Touch Lock -->
                             <Border Style="{StaticResource CardStyle}" Margin="0">
                                 <StackPanel>
-                                    <TextBlock Text="PEN LOCK (ZERO SNAP-BACK PT_TOUCH GUARD)" Style="{StaticResource KickerText}" />
-                                    <TextBlock x:Name="ScrollLockStatusText" Text="Pen Lock: Unlocked" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" />
+                                    <TextBlock Text="TOUCH &amp; SCROLL LOCK (RULER-SAFE • ZERO SETUP)" Style="{StaticResource KickerText}" />
+                                    <TextBlock x:Name="ScrollLockStatusText" Text="Touch Lock: OFF" FontSize="14.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" />
                                     <TextBlock x:Name="TouchHardwareInfoText"
-                                               Text="Blocks finger scrolling and pinch-zooming at the PT_TOUCH input level with zero snap-back, while stylus writing and moving/rotating Xournal++ rulers (Setsquare &amp; Compass) stay 100% smooth."
-                                               TextWrapping="Wrap" FontSize="12.5" Foreground="{DynamicResource TextSecondary}" Margin="0,5,0,12" />
+                                               Text="Pure native Win32 invisible guards block accidental finger scrolling, canvas pinch-zooming, and side/bottom scrollbar palm touches with zero snap-back, zero black screen, zero UAC setup, and zero sound spam — while automatically stepping aside over the canvas whenever Xournal++ Setsquare or Compass rulers are active!"
+                                               TextWrapping="Wrap" FontSize="12.5" Foreground="{DynamicResource TextSecondary}" Margin="0,6,0,12" />
                                     <WrapPanel>
-                                        <Button x:Name="BtnToggleScrollLock" Content="Enable Pen Lock" Style="{StaticResource SecondaryBtn}" Margin="0,0,8,6" Click="ToggleScrollLock_Click" />
-                                        <Button x:Name="BtnSetupTouchHardware" Content="Hardware Finger Mute (1-Time UAC)" Style="{StaticResource AccentOutlineBtn}" Margin="0,0,8,6" Click="SetupTouchHardware_Click" />
+                                        <Button x:Name="BtnToggleScrollLock" Content="Enable Touch Lock" Style="{StaticResource AccentOutlineBtn}" Margin="0,0,8,6" Click="ToggleScrollLock_Click" />
                                         <Button Content="Verify Xournal++ Bridge" Style="{StaticResource SecondaryBtn}" Margin="0,0,0,6" Click="RepairBridge_Click" />
                                     </WrapPanel>
                                     <TextBlock x:Name="BridgeStatusText" Text="Xournal++ Bridge: Ready" FontSize="12" Foreground="{DynamicResource TextMuted}" Margin="0,6,0,0" TextWrapping="Wrap" />
                                 </StackPanel>
                             </Border>
                         </StackPanel>
-                    </ScrollViewer>
 
-                    <!-- Right: Live Stylus Button Tester -->
-                    <Border Grid.Column="2" Style="{StaticResource CardStyle}" Margin="0">
-                        <DockPanel>
-                            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-                                <TextBlock Text="LIVE STYLUS TESTER (HID &amp; PT_PEN)" Style="{StaticResource KickerText}" Margin="0,0,0,3" />
-                                <TextBlock x:Name="HookStatusText" Text="Stylus Input: Active (Event-Driven, 0% Idle CPU)" FontSize="12.5" Foreground="#10B981" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <!-- Right / Bottom: Always-Live Stylus Telemetry & Event Log -->
+                        <Border x:Name="StylusTesterCard" Grid.Row="0" Grid.Column="2" Style="{StaticResource CardStyle}" Margin="0" VerticalAlignment="Top">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,10">
+                                    <Button DockPanel.Dock="Right" Content="Clear Log" Style="{StaticResource SecondaryBtn}" MinHeight="30" Padding="10,4" FontSize="12" Click="ClearTesterLog_Click" />
+                                    <StackPanel Margin="0,0,10,0">
+                                        <TextBlock Text="LIVE STYLUS TELEMETRY (AUTO-ACTIVE)" Style="{StaticResource KickerText}" Margin="0,0,0,3" />
+                                        <TextBlock x:Name="HookStatusText" Text="Stylus Ready • Hover or press buttons to inspect live HID signals" FontSize="12" Foreground="#10B981" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <WrapPanel Margin="0,0,0,6">
+                                    <Border x:Name="PillInRange" Style="{StaticResource HidPillStyle}"><TextBlock x:Name="TxtPillInRange" Text="InRange (0x32)" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextMuted}" /></Border>
+                                    <Border x:Name="PillTip" Style="{StaticResource HidPillStyle}"><TextBlock x:Name="TxtPillTip" Text="Tip (0x42)" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextMuted}" /></Border>
+                                    <Border x:Name="PillBarrel1" Style="{StaticResource HidPillStyle}"><TextBlock x:Name="TxtPillBarrel1" Text="Barrel 1 (0x44)" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextMuted}" /></Border>
+                                    <Border x:Name="PillInvert" Style="{StaticResource HidPillStyle}"><TextBlock x:Name="TxtPillInvert" Text="Back / Invert (0x3C)" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextMuted}" /></Border>
+                                    <Border x:Name="PillEraser" Style="{StaticResource HidPillStyle}"><TextBlock x:Name="TxtPillEraser" Text="Eraser (0x45)" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextMuted}" /></Border>
+                                    <Border x:Name="PillBarrel2" Style="{StaticResource HidPillStyle}" Visibility="Collapsed"><TextBlock x:Name="TxtPillBarrel2" Text="Barrel 2 (0x5A)" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextMuted}" /></Border>
+                                </WrapPanel>
+
+                                <WrapPanel Margin="0,0,0,10">
+                                    <TextBlock x:Name="LblLiveHidUsages" Text="Hover your stylus over the screen..." FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="0,0,12,2" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="LblTriggerMatchStatus" Text="Trigger: Idle" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextMuted}" />
+                                </WrapPanel>
+
+                                <Border Background="{DynamicResource BgInput}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1.2" CornerRadius="10" Padding="12,9" Margin="0,0,0,10">
+                                    <StackPanel>
+                                        <TextBlock Text="WINDOWS INK PT_PEN READOUT" Style="{StaticResource KickerText}" Margin="0,0,0,3" />
+                                        <TextBlock x:Name="LblPointerPenInfo" Text="Hover or tap stylus here to inspect live pressure, tilt, and pen flags..." FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Border>
+
+                                <TextBlock Text="LIVE PEN EVENT LOG" Style="{StaticResource KickerText}" Margin="0,0,0,5" />
+                                <ListBox x:Name="LstTesterLog" Height="220" FontFamily="Consolas, Cascadia Mono, Segoe UI" FontSize="11.5" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- =================================================================== -->
+            <!-- PAGE 2: VISUAL DRAG-AND-DROP RING & SUB-MENU EDITOR                 -->
+            <!-- =================================================================== -->
+            <ScrollViewer x:Name="PageEditor" VerticalScrollBarVisibility="Auto" Padding="0,0,6,0" Visibility="Collapsed">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,4">
+                        <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Top" Margin="10,2,0,0">
+                            <Button Content="Reset Defaults" Style="{StaticResource DangerBtn}" MinHeight="34" Padding="12,5" Margin="0,0,8,4" Click="ResetLayout_Click" />
+                            <Button Content="Save &amp; Apply" Style="{StaticResource PrimaryBtn}" MinHeight="34" Padding="16,5" Margin="0,0,0,4" Click="SaveLayout_Click" />
+                        </WrapPanel>
+                        <StackPanel>
+                            <TextBlock Text="Visual Ring Editor" Style="{StaticResource PageTitle}" TextWrapping="Wrap" />
+                            <TextBlock Text="Click any slice to inspect its sub-menus right inside the ring. Drag-and-drop or click any action from the palette to assign or add it." Style="{StaticResource PageSubtitle}" Margin="0,2,0,12" />
+                        </StackPanel>
+                    </DockPanel>
+
+                    <Grid x:Name="EditorLayoutGrid">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition x:Name="EdColLeft" Width="1.05*" />
+                            <ColumnDefinition x:Name="EdColGap" Width="14" />
+                            <ColumnDefinition x:Name="EdColRight" Width="1.0*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <!-- Visual Interactive Ring Canvas (Stacks cleanly on TOP when narrow!) -->
+                        <Border x:Name="EditorPreviewCard" Grid.Row="0" Grid.Column="0" Style="{StaticResource CardStyle}" VerticalAlignment="Top">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,8">
+                                    <TextBlock x:Name="LblEditorBreadcrumb" Text="Selected: Pen" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                </DockPanel>
+
+                                <Border x:Name="EditorPreviewBackdrop" Background="#0D121B" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1.2" CornerRadius="12" ClipToBounds="True" Height="370" AllowDrop="True">
+                                    <Viewbox Stretch="Uniform">
+                                        <Canvas x:Name="EditorPreviewCanvas" Width="460" Height="420" ClipToBounds="True" />
+                                    </Viewbox>
+                                </Border>
+
+                                <!-- Quick Slice / Sub-Item Structure Toolbar -->
                                 <WrapPanel Margin="0,10,0,0">
-                                    <Button x:Name="BtnToggleLiveCapture" Content="Start Safe Test Mode" Style="{StaticResource PrimaryBtn}" Margin="0,0,8,0" Click="ToggleLiveCapture_Click" />
-                                    <Button Content="Clear Log" Style="{StaticResource SecondaryBtn}" Click="ClearTesterLog_Click" />
+                                    <Button Content="+ Add Slice" Style="{StaticResource SecondaryBtn}" MinHeight="31" Padding="10,4" FontSize="12" Margin="0,0,6,6" Click="AddMainSlice_Click" />
+                                    <Button Content="+ Add Sub-Item" Style="{StaticResource AccentOutlineBtn}" MinHeight="31" Padding="10,4" FontSize="12" Margin="0,0,6,6" Click="AddChildToSelected_Click" />
+                                    <Button Content="◀ Move" Style="{StaticResource SecondaryBtn}" MinHeight="31" Padding="9,4" FontSize="12" Margin="0,0,6,6" Click="MoveSelectedPrev_Click" />
+                                    <Button Content="Move ▶" Style="{StaticResource SecondaryBtn}" MinHeight="31" Padding="9,4" FontSize="12" Margin="0,0,6,6" Click="MoveSelectedNext_Click" />
+                                    <Button Content="Delete Selected" Style="{StaticResource DangerBtn}" MinHeight="31" Padding="10,4" FontSize="12" Margin="0,0,0,6" Click="DeleteSelectedNode_Click" />
                                 </WrapPanel>
+                                <TextBlock x:Name="EditorStatusText" Text="Tip: Click any slice with a dot to expand its sub-menu visually, or drag an action card from the palette onto any slot."
+                                           FontSize="11.5" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Margin="0,4,0,0" />
                             </StackPanel>
+                        </Border>
 
-                            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-                                <WrapPanel>
-                                    <Border x:Name="PillInRange" Style="{StaticResource HidPillStyle}"><TextBlock x:Name="TxtPillInRange" Text="InRange" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextMuted}" /></Border>
-                                    <Border x:Name="PillTip" Style="{StaticResource HidPillStyle}"><TextBlock x:Name="TxtPillTip" Text="Tip" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextMuted}" /></Border>
-                                    <Border x:Name="PillBarrel1" Style="{StaticResource HidPillStyle}"><TextBlock x:Name="TxtPillBarrel1" Text="Barrel 1" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextMuted}" /></Border>
-                                    <Border x:Name="PillBarrel2" Style="{StaticResource HidPillStyle}"><TextBlock x:Name="TxtPillBarrel2" Text="Barrel 2" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextMuted}" /></Border>
-                                    <Border x:Name="PillEraser" Style="{StaticResource HidPillStyle}"><TextBlock x:Name="TxtPillEraser" Text="Eraser" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextMuted}" /></Border>
-                                    <Border x:Name="PillInvert" Style="{StaticResource HidPillStyle}"><TextBlock x:Name="TxtPillInvert" Text="Top Cap" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextMuted}" /></Border>
-                                </WrapPanel>
-                                <Grid Margin="0,4,0,0">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock x:Name="LblLiveHidUsages" Grid.Column="0" Text="Hover your stylus over the screen..." FontSize="12.5" Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
-                                    <TextBlock x:Name="LblTriggerMatchStatus" Grid.Column="1" Text="Match: Idle" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource TextMuted}" />
-                                </Grid>
-                            </StackPanel>
-
-                            <Border DockPanel.Dock="Top" Background="{DynamicResource BgInput}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1.2" CornerRadius="10" Padding="12,10" Margin="0,0,0,10">
+                        <!-- Right / Bottom: Categorized Drag-and-Drop Actions Palette + Selected Slot Properties -->
+                        <StackPanel x:Name="EditorRightStack" Grid.Row="0" Grid.Column="2">
+                            <!-- Categorized Actions Palette -->
+                            <Border Style="{StaticResource CardStyle}">
                                 <StackPanel>
-                                    <TextBlock Text="WINDOWS INK PT_PEN READOUT" Style="{StaticResource KickerText}" Margin="0,0,0,3" />
-                                    <TextBlock x:Name="LblPointerPenInfo" Text="Hover or tap stylus here to inspect flags, pressure, and tilt..." FontSize="12.5" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" />
+                                    <DockPanel Margin="0,0,0,8">
+                                        <TextBlock Text="ACTIONS PALETTE (CLICK OR DRAG ONTO RING)" Style="{StaticResource KickerText}" Margin="0" VerticalAlignment="Center" />
+                                    </DockPanel>
+
+                                    <Grid Margin="0,0,0,8">
+                                        <TextBox x:Name="TxtPaletteSearch" TextChanged="PaletteSearch_Changed" ToolTip="Search Xournal++ tools, colors, sizes, shapes, or Gemini..." />
+                                        <TextBlock Text="Search actions (e.g. fill, ruler, dashed, color)..." FontSize="12.5" Foreground="{DynamicResource TextMuted}"
+                                                   Margin="12,0,10,0" VerticalAlignment="Center" IsHitTestVisible="False">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Text, ElementName=TxtPaletteSearch}" Value="">
+                                                            <Setter Property="Visibility" Value="Visible" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Grid>
+
+                                    <WrapPanel x:Name="PaletteCategoryBar" Margin="0,0,0,8" />
+
+                                    <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto">
+                                        <WrapPanel x:Name="PaletteItemsWrap" />
+                                    </ScrollViewer>
                                 </StackPanel>
                             </Border>
 
-                            <DockPanel>
-                                <TextBlock DockPanel.Dock="Top" Text="LIVE PEN EVENT LOG" Style="{StaticResource KickerText}" Margin="0,0,0,6" />
-                                <ListBox x:Name="LstTesterLog" FontFamily="Consolas, Cascadia Mono, Segoe UI" FontSize="12" />
-                            </DockPanel>
-                        </DockPanel>
-                    </Border>
-                </Grid>
-            </Grid>
-
-            <!-- PAGE 2: VISUAL RING & NESTED SUB-MENU EDITOR -->
-            <Grid x:Name="PageEditor" Visibility="Collapsed">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
-
-                <StackPanel Grid.Row="0">
-                    <TextBlock Text="Ring &amp; Sub-Menu Editor" Style="{StaticResource PageTitle}" />
-                    <TextBlock Text="Click any slice on the preview to edit icons, actions, Stay-Open behavior, Smart Gemini AI helper, and nested sub-menus." Style="{StaticResource PageSubtitle}" />
-                </StackPanel>
-
-                <Grid Grid.Row="1">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="0.68*" MinWidth="216" MaxWidth="310" />
-                        <ColumnDefinition Width="14" />
-                        <ColumnDefinition Width="1.48*" MinWidth="330" />
-                    </Grid.ColumnDefinitions>
-
-                    <!-- Left: Interactive Wheel Preview + Main Slices -->
-                    <DockPanel Grid.Column="0">
-                        <Border DockPanel.Dock="Top" Style="{StaticResource CardStyle}" Padding="12">
-                            <StackPanel>
-                                <DockPanel Margin="2,0,2,6">
-                                    <TextBlock Text="WHEEL PREVIEW" Style="{StaticResource KickerText}" Margin="0" VerticalAlignment="Center" />
-                                    <TextBlock Text="Click a slice" FontSize="11.5" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Right" />
-                                </DockPanel>
-                                <Border x:Name="EditorPreviewBackdrop" Background="#0D121B" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1.2" CornerRadius="10" ClipToBounds="True" Height="176">
-                                    <Viewbox Stretch="Uniform">
-                                        <Canvas x:Name="EditorPreviewCanvas" Width="256" Height="210" ClipToBounds="True" />
-                                    </Viewbox>
-                                </Border>
-                            </StackPanel>
-                        </Border>
-
-                        <Border Style="{StaticResource CardStyle}" Margin="0" Padding="13">
-                            <DockPanel>
-                                <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                                    <TextBlock Text="MAIN SEGMENTS" Style="{StaticResource KickerText}" Margin="0,0,0,6" />
-                                    <WrapPanel>
-                                        <Button Content="+ Add" Style="{StaticResource SecondaryBtn}" MinHeight="30" Padding="9,4" FontSize="12" Margin="0,0,4,4" Click="AddMainSlice_Click" />
-                                        <Button Content="▲" Style="{StaticResource SecondaryBtn}" MinHeight="30" Padding="8,4" FontSize="12" Margin="0,0,4,4" Click="MoveMainUp_Click" />
-                                        <Button Content="▼" Style="{StaticResource SecondaryBtn}" MinHeight="30" Padding="8,4" FontSize="12" Margin="0,0,4,4" Click="MoveMainDown_Click" />
-                                        <Button Content="Del" Style="{StaticResource DangerBtn}" MinHeight="30" Padding="8,4" FontSize="12" Margin="0,0,0,4" Click="DeleteMainSlice_Click" />
-                                    </WrapPanel>
-                                </StackPanel>
-                                <Grid DockPanel.Dock="Bottom" Margin="0,10,0,0">
-                                    <Button Content="Reset" Style="{StaticResource DangerBtn}" MinHeight="34" Padding="12,5" HorizontalAlignment="Left" Click="ResetLayout_Click" />
-                                    <Button Content="Save &amp; Apply" Style="{StaticResource PrimaryBtn}" MinHeight="34" Padding="15,5" HorizontalAlignment="Right" Click="SaveLayout_Click" />
-                                </Grid>
-                                <ListBox x:Name="MainSlicesList" SelectionChanged="MainSlicesList_SelectionChanged" />
-                            </DockPanel>
-                        </Border>
-                    </DockPanel>
-
-                    <!-- Right: Selected Main + Level-1 + Level-2 Nested Inspector -->
-                    <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" Padding="0,0,6,0">
-                        <StackPanel>
-                            <!-- Main Segment Inspector -->
-                            <Border Style="{StaticResource CardStyle}">
+                            <!-- Selected Slot Quick Inspector -->
+                            <Border Style="{StaticResource CardStyle}" Margin="0">
                                 <StackPanel>
-                                    <TextBlock Text="MAIN SEGMENT (DIRECT 1-TAP)" Style="{StaticResource KickerText}" />
+                                    <TextBlock x:Name="LblInspectorHeader" Text="SELECTED ITEM PROPERTIES" Style="{StaticResource KickerText}" />
+
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
@@ -949,15 +935,15 @@
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0">
                                             <TextBlock Text="Label" Style="{StaticResource FieldLabel}" />
-                                            <TextBox x:Name="TxtMainLabel" TextChanged="MainField_Changed" />
+                                            <TextBox x:Name="TxtSelLabel" TextChanged="SelectedProp_Changed" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="2">
-                                            <TextBlock Text="Subtitle" Style="{StaticResource FieldLabel}" />
-                                            <TextBox x:Name="TxtMainSubLabel" TextChanged="MainField_Changed" />
+                                            <TextBlock Text="Icon" Style="{StaticResource FieldLabel}" />
+                                            <ComboBox x:Name="CmbSelIcon" SelectionChanged="SelectedProp_Changed" />
                                         </StackPanel>
                                     </Grid>
 
-                                    <Grid Margin="0,10,0,0">
+                                    <Grid Margin="0,8,0,0">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="1.25*" />
                                             <ColumnDefinition Width="10" />
@@ -965,32 +951,27 @@
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0">
                                             <TextBlock Text="Action Type" Style="{StaticResource FieldLabel}" />
-                                            <ComboBox x:Name="CmbMainActionKind" SelectionChanged="MainActionKind_Changed" />
+                                            <ComboBox x:Name="CmbSelActionKind" SelectionChanged="SelectedActionKind_Changed" />
                                         </StackPanel>
-                                        <StackPanel Grid.Column="2">
-                                            <TextBlock Text="Icon" Style="{StaticResource FieldLabel}" />
-                                            <ComboBox x:Name="CmbMainIcon" SelectionChanged="MainField_Changed" />
+                                        <StackPanel Grid.Column="2" VerticalAlignment="Bottom">
+                                            <CheckBox x:Name="ChkSelKeepOpen" Content="Stay open" Margin="0,0,0,6" Checked="SelectedProp_Changed" Unchecked="SelectedProp_Changed" />
                                         </StackPanel>
                                     </Grid>
 
-                                    <CheckBox x:Name="ChkMainKeepOpen" Margin="0,10,0,0" Checked="MainField_Changed" Unchecked="MainField_Changed">
-                                        <TextBlock Text="Keep wheel open after tap (great for Undo, Zoom, Page Up/Down)" TextWrapping="Wrap" />
-                                    </CheckBox>
-
-                                    <StackPanel x:Name="PanelMainXournalPreset" Margin="0,8,0,0">
+                                    <StackPanel x:Name="PanelSelXournalPreset" Margin="0,8,0,0">
                                         <TextBlock Text="Xournal++ Action" Style="{StaticResource FieldLabel}" />
-                                        <ComboBox x:Name="CmbMainXournalPreset" SelectionChanged="MainXournalPreset_Changed" />
+                                        <ComboBox x:Name="CmbSelXournalPreset" SelectionChanged="SelectedXournalPreset_Changed" />
                                     </StackPanel>
 
-                                    <StackPanel x:Name="PanelMainShortcut" Visibility="Collapsed" Margin="0,8,0,0">
+                                    <StackPanel x:Name="PanelSelShortcut" Visibility="Collapsed" Margin="0,8,0,0">
                                         <TextBlock Text="Custom Shortcut (e.g. Ctrl+Shift+S)" Style="{StaticResource FieldLabel}" />
                                         <DockPanel>
-                                            <Button x:Name="BtnCaptureMainShortcut" DockPanel.Dock="Right" Content="Record Keys" Style="{StaticResource SecondaryBtn}" Margin="8,0,0,0" Click="CaptureMainShortcut_Click" />
-                                            <TextBox x:Name="TxtMainShortcut" TextChanged="MainField_Changed" />
+                                            <Button x:Name="BtnCaptureSelShortcut" DockPanel.Dock="Right" Content="Record Keys" Style="{StaticResource SecondaryBtn}" Margin="8,0,0,0" Click="CaptureSelShortcut_Click" />
+                                            <TextBox x:Name="TxtSelShortcut" TextChanged="SelectedProp_Changed" />
                                         </DockPanel>
                                     </StackPanel>
 
-                                    <Grid x:Name="PanelMainUrlOrApp" Visibility="Collapsed" Margin="0,8,0,0">
+                                    <Grid x:Name="PanelSelUrlOrApp" Visibility="Collapsed" Margin="0,8,0,0">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="1.5*" />
                                             <ColumnDefinition Width="10" />
@@ -998,307 +979,173 @@
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0">
                                             <TextBlock Text="URL or App Path" Style="{StaticResource FieldLabel}" />
-                                            <TextBox x:Name="TxtMainUrlOrApp" TextChanged="MainField_Changed" />
+                                            <TextBox x:Name="TxtSelUrlOrApp" TextChanged="SelectedProp_Changed" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="2">
                                             <TextBlock Text="Window Match" Style="{StaticResource FieldLabel}" />
-                                            <TextBox x:Name="TxtMainWindowMatch" TextChanged="MainField_Changed" />
+                                            <TextBox x:Name="TxtSelWindowMatch" TextChanged="SelectedProp_Changed" />
                                         </StackPanel>
                                     </Grid>
 
-                                    <!-- Smart Gemini AI Homework Helper Configuration -->
-                                    <Border x:Name="PanelMainGeminiHelper" Visibility="Collapsed" Background="{DynamicResource BgInput}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1.2" CornerRadius="10" Padding="12,11" Margin="0,10,0,0">
+                                    <Border x:Name="PanelSelGeminiHelper" Visibility="Collapsed" Background="{DynamicResource BgInput}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1.2" CornerRadius="10" Padding="12,10" Margin="0,10,0,0">
                                         <StackPanel>
-                                            <TextBlock Text="SMART GEMINI AI HOMEWORK HELPER" Style="{StaticResource KickerText}" Margin="0,0,0,6" />
-                                            <CheckBox x:Name="ChkMainGeminiSaveFirst" Content="Save Xournal++ first (Ctrl+S + safe sync delay)" Checked="MainField_Changed" Unchecked="MainField_Changed" />
-                                            <CheckBox x:Name="ChkMainGeminiAutoSend" Content="Auto-send prompt (press Enter automatically; off = Paste only)" Checked="MainField_Changed" Unchecked="MainField_Changed" />
+                                            <TextBlock Text="GEMINI AI HELPER PIPELINE (SAVE → PDF → DRIVE VERIFY → NEW CHAT)" Style="{StaticResource KickerText}" Margin="0,0,0,6" />
+                                            <CheckBox x:Name="ChkSelGeminiSaveFirst" Content="Silent .xopp save + CLI PDF export + Drive backup verify first" Checked="SelectedProp_Changed" Unchecked="SelectedProp_Changed" />
+                                            <CheckBox x:Name="ChkSelGeminiNewChat" Content="Trigger New Chat before pasting (clean conversation every time)" Checked="SelectedProp_Changed" Unchecked="SelectedProp_Changed" />
+                                            <CheckBox x:Name="ChkSelGeminiAutoSend" Content="Auto-send prompt (press Enter automatically; off = Replace &amp; Paste only)" Checked="SelectedProp_Changed" Unchecked="SelectedProp_Changed" />
 
-                                            <TextBlock Text="Gemini Launch Shortcut (default Alt+G)" Style="{StaticResource FieldLabel}" Margin="0,6,0,4" />
-                                            <DockPanel Margin="0,0,0,8">
-                                                <Button x:Name="BtnCaptureMainGeminiShortcut" DockPanel.Dock="Right" Content="Record" Style="{StaticResource SecondaryBtn}" Margin="8,0,0,0" Click="CaptureMainGeminiShortcut_Click" />
-                                                <TextBox x:Name="TxtMainGeminiShortcut" TextChanged="MainField_Changed" />
-                                            </DockPanel>
+                                            <Grid Margin="0,6,0,8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="10" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0">
+                                                    <TextBlock Text="Gemini Shortcut" Style="{StaticResource FieldLabel}" />
+                                                    <DockPanel>
+                                                        <Button x:Name="BtnCaptureSelGeminiShortcut" DockPanel.Dock="Right" Content="Rec" Style="{StaticResource SecondaryBtn}" MinHeight="32" Padding="8,4" Margin="5,0,0,0" Click="CaptureSelGeminiShortcut_Click" />
+                                                        <TextBox x:Name="TxtSelGeminiShortcut" TextChanged="SelectedProp_Changed" />
+                                                    </DockPanel>
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="2">
+                                                    <TextBlock Text="New Chat Shortcut" Style="{StaticResource FieldLabel}" />
+                                                    <TextBox x:Name="TxtSelGeminiNewChatShortcut" TextChanged="SelectedProp_Changed" />
+                                                </StackPanel>
+                                            </Grid>
 
-                                            <TextBlock Text="Helper Prompt Text (clipboard is safely restored afterward)" Style="{StaticResource FieldLabel}" />
-                                            <TextBox x:Name="TxtMainGeminiPrompt" TextWrapping="Wrap" AcceptsReturn="False" MinHeight="66" VerticalContentAlignment="Top" Padding="10,8" TextChanged="MainField_Changed" />
+                                            <TextBlock Text="Helper Prompt Text (replaces existing input via Ctrl+A; restores clipboard)" Style="{StaticResource FieldLabel}" />
+                                            <TextBox x:Name="TxtSelGeminiPrompt" TextWrapping="Wrap" AcceptsReturn="False" MinHeight="74" VerticalContentAlignment="Top" Padding="10,8" TextChanged="SelectedProp_Changed" />
                                         </StackPanel>
                                     </Border>
                                 </StackPanel>
                             </Border>
-
-                            <!-- Level-1 Sub-Menu Editor -->
-                            <Border Style="{StaticResource CardStyle}">
-                                <StackPanel>
-                                    <StackPanel Margin="0,0,0,10">
-                                        <TextBlock Text="LEVEL-1 SUB-MENU ITEMS" Style="{StaticResource KickerText}" Margin="0,0,0,6" />
-                                        <WrapPanel>
-                                            <Button Content="+ Add Sub" Style="{StaticResource SecondaryBtn}" MinHeight="30" Padding="10,4" FontSize="12" Margin="0,0,4,4" Click="AddSubItem_Click" />
-                                            <Button Content="▲" Style="{StaticResource SecondaryBtn}" MinHeight="30" Padding="8,4" FontSize="12" Margin="0,0,4,4" Click="MoveSubUp_Click" />
-                                            <Button Content="▼" Style="{StaticResource SecondaryBtn}" MinHeight="30" Padding="8,4" FontSize="12" Margin="0,0,4,4" Click="MoveSubDown_Click" />
-                                            <Button Content="Delete" Style="{StaticResource DangerBtn}" MinHeight="30" Padding="9,4" FontSize="12" Margin="0,0,0,4" Click="DeleteSubItem_Click" />
-                                        </WrapPanel>
-                                    </StackPanel>
-
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="0.42*" MinWidth="128" MaxWidth="176" />
-                                            <ColumnDefinition Width="12" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-
-                                        <ListBox x:Name="SubItemsList" Grid.Column="0" Height="230" SelectionChanged="SubItemsList_SelectionChanged" />
-
-                                        <StackPanel x:Name="PanelSubInspector" Grid.Column="2">
-                                            <TextBlock Text="Sub-Item Label" Style="{StaticResource FieldLabel}" />
-                                            <TextBox x:Name="TxtSubLabel" TextChanged="SubField_Changed" />
-
-                                            <Grid Margin="0,8,0,0">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="10" />
-                                                    <ColumnDefinition Width="*" />
-                                                </Grid.ColumnDefinitions>
-                                                <StackPanel Grid.Column="0">
-                                                    <TextBlock Text="Action Type" Style="{StaticResource FieldLabel}" />
-                                                    <ComboBox x:Name="CmbSubActionKind" SelectionChanged="SubActionKind_Changed" />
-                                                </StackPanel>
-                                                <StackPanel Grid.Column="2">
-                                                    <TextBlock Text="Icon (Optional)" Style="{StaticResource FieldLabel}" />
-                                                    <ComboBox x:Name="CmbSubIcon" SelectionChanged="SubField_Changed" />
-                                                </StackPanel>
-                                            </Grid>
-
-                                            <CheckBox x:Name="ChkSubKeepOpen" Content="Keep wheel open after tap" Margin="0,8,0,0" Checked="SubField_Changed" Unchecked="SubField_Changed" />
-
-                                            <StackPanel x:Name="PanelSubXournalPreset" Margin="0,6,0,0">
-                                                <TextBlock Text="Xournal++ Action" Style="{StaticResource FieldLabel}" />
-                                                <ComboBox x:Name="CmbSubXournalPreset" SelectionChanged="SubXournalPreset_Changed" />
-                                            </StackPanel>
-
-                                            <StackPanel x:Name="PanelSubShortcut" Visibility="Collapsed" Margin="0,6,0,0">
-                                                <TextBlock Text="Custom Shortcut" Style="{StaticResource FieldLabel}" />
-                                                <DockPanel>
-                                                    <Button x:Name="BtnCaptureSubShortcut" DockPanel.Dock="Right" Content="Record" Style="{StaticResource SecondaryBtn}" Margin="6,0,0,0" Click="CaptureSubShortcut_Click" />
-                                                    <TextBox x:Name="TxtSubShortcut" TextChanged="SubField_Changed" />
-                                                </DockPanel>
-                                            </StackPanel>
-
-                                            <Grid x:Name="PanelSubUrlOrApp" Visibility="Collapsed" Margin="0,6,0,0">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="1.5*" />
-                                                    <ColumnDefinition Width="8" />
-                                                    <ColumnDefinition Width="*" />
-                                                </Grid.ColumnDefinitions>
-                                                <StackPanel Grid.Column="0">
-                                                    <TextBlock Text="URL or App Path" Style="{StaticResource FieldLabel}" />
-                                                    <TextBox x:Name="TxtSubUrlOrApp" TextChanged="SubField_Changed" />
-                                                </StackPanel>
-                                                <StackPanel Grid.Column="2">
-                                                    <TextBlock Text="Window Match" Style="{StaticResource FieldLabel}" />
-                                                    <TextBox x:Name="TxtSubWindowMatch" TextChanged="SubField_Changed" />
-                                                </StackPanel>
-                                            </Grid>
-
-                                            <Grid Margin="0,8,0,0">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="8" />
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="8" />
-                                                    <ColumnDefinition Width="74" />
-                                                </Grid.ColumnDefinitions>
-                                                <StackPanel Grid.Column="0">
-                                                    <TextBlock Text="Swatch" Style="{StaticResource FieldLabel}" />
-                                                    <TextBox x:Name="TxtSubSwatch" TextChanged="SubField_Changed" />
-                                                </StackPanel>
-                                                <StackPanel Grid.Column="2">
-                                                    <TextBlock Text="Badge" Style="{StaticResource FieldLabel}" />
-                                                    <TextBox x:Name="TxtSubBadge" TextChanged="SubField_Changed" />
-                                                </StackPanel>
-                                                <StackPanel Grid.Column="4">
-                                                    <TextBlock Text="Dot px" Style="{StaticResource FieldLabel}" />
-                                                    <TextBox x:Name="TxtSubSizeDot" TextChanged="SubField_Changed" />
-                                                </StackPanel>
-                                            </Grid>
-                                        </StackPanel>
-                                    </Grid>
-                                </StackPanel>
-                            </Border>
-
-                            <!-- Level-2 Nested Sub-Menu Editor -->
-                            <Border x:Name="CardNestedSubEditor" Style="{StaticResource CardStyle}" Margin="0">
-                                <StackPanel>
-                                    <StackPanel Margin="0,0,0,10">
-                                        <TextBlock x:Name="LblNestedSubHeader" Text="LEVEL-2 NESTED SUB-MENU ITEMS" Style="{StaticResource KickerText}" Margin="0,0,0,6" TextWrapping="Wrap" />
-                                        <WrapPanel>
-                                            <Button Content="+ Add Nested" Style="{StaticResource SecondaryBtn}" MinHeight="30" Padding="10,4" FontSize="12" Margin="0,0,4,4" Click="AddNestedSubItem_Click" />
-                                            <Button Content="▲" Style="{StaticResource SecondaryBtn}" MinHeight="30" Padding="8,4" FontSize="12" Margin="0,0,4,4" Click="MoveNestedSubUp_Click" />
-                                            <Button Content="▼" Style="{StaticResource SecondaryBtn}" MinHeight="30" Padding="8,4" FontSize="12" Margin="0,0,4,4" Click="MoveNestedSubDown_Click" />
-                                            <Button Content="Delete" Style="{StaticResource DangerBtn}" MinHeight="30" Padding="9,4" FontSize="12" Margin="0,0,0,4" Click="DeleteNestedSubItem_Click" />
-                                        </WrapPanel>
-                                    </StackPanel>
-
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="0.42*" MinWidth="128" MaxWidth="176" />
-                                            <ColumnDefinition Width="12" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-
-                                        <ListBox x:Name="NestedSubItemsList" Grid.Column="0" Height="195" SelectionChanged="NestedSubItemsList_SelectionChanged" />
-
-                                        <StackPanel x:Name="PanelNestedSubInspector" Grid.Column="2">
-                                            <TextBlock Text="Nested Item Label" Style="{StaticResource FieldLabel}" />
-                                            <TextBox x:Name="TxtNestedSubLabel" TextChanged="NestedSubField_Changed" />
-
-                                            <Grid Margin="0,8,0,0">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="10" />
-                                                    <ColumnDefinition Width="*" />
-                                                </Grid.ColumnDefinitions>
-                                                <StackPanel Grid.Column="0">
-                                                    <TextBlock Text="Action Type" Style="{StaticResource FieldLabel}" />
-                                                    <ComboBox x:Name="CmbNestedSubActionKind" SelectionChanged="NestedSubActionKind_Changed" />
-                                                </StackPanel>
-                                                <StackPanel Grid.Column="2">
-                                                    <TextBlock Text="Icon (Optional)" Style="{StaticResource FieldLabel}" />
-                                                    <ComboBox x:Name="CmbNestedSubIcon" SelectionChanged="NestedSubField_Changed" />
-                                                </StackPanel>
-                                            </Grid>
-
-                                            <CheckBox x:Name="ChkNestedSubKeepOpen" Content="Keep wheel open after tap" Margin="0,8,0,0" Checked="NestedSubField_Changed" Unchecked="NestedSubField_Changed" />
-
-                                            <StackPanel x:Name="PanelNestedSubXournalPreset" Margin="0,6,0,0">
-                                                <TextBlock Text="Xournal++ Action" Style="{StaticResource FieldLabel}" />
-                                                <ComboBox x:Name="CmbNestedSubXournalPreset" SelectionChanged="NestedSubXournalPreset_Changed" />
-                                            </StackPanel>
-
-                                            <StackPanel x:Name="PanelNestedSubShortcut" Visibility="Collapsed" Margin="0,6,0,0">
-                                                <TextBlock Text="Custom Shortcut" Style="{StaticResource FieldLabel}" />
-                                                <DockPanel>
-                                                    <Button x:Name="BtnCaptureNestedSubShortcut" DockPanel.Dock="Right" Content="Record" Style="{StaticResource SecondaryBtn}" Margin="6,0,0,0" Click="CaptureNestedSubShortcut_Click" />
-                                                    <TextBox x:Name="TxtNestedSubShortcut" TextChanged="NestedSubField_Changed" />
-                                                </DockPanel>
-                                            </StackPanel>
-
-                                            <Grid x:Name="PanelNestedSubUrlOrApp" Visibility="Collapsed" Margin="0,6,0,0">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="1.5*" />
-                                                    <ColumnDefinition Width="8" />
-                                                    <ColumnDefinition Width="*" />
-                                                </Grid.ColumnDefinitions>
-                                                <StackPanel Grid.Column="0">
-                                                    <TextBlock Text="URL or App Path" Style="{StaticResource FieldLabel}" />
-                                                    <TextBox x:Name="TxtNestedSubUrlOrApp" TextChanged="NestedSubField_Changed" />
-                                                </StackPanel>
-                                                <StackPanel Grid.Column="2">
-                                                    <TextBlock Text="Window Match" Style="{StaticResource FieldLabel}" />
-                                                    <TextBox x:Name="TxtNestedSubWindowMatch" TextChanged="NestedSubField_Changed" />
-                                                </StackPanel>
-                                            </Grid>
-
-                                            <Grid Margin="0,8,0,0">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="8" />
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="8" />
-                                                    <ColumnDefinition Width="74" />
-                                                </Grid.ColumnDefinitions>
-                                                <StackPanel Grid.Column="0">
-                                                    <TextBlock Text="Swatch" Style="{StaticResource FieldLabel}" />
-                                                    <TextBox x:Name="TxtNestedSubSwatch" TextChanged="NestedSubField_Changed" />
-                                                </StackPanel>
-                                                <StackPanel Grid.Column="2">
-                                                    <TextBlock Text="Badge" Style="{StaticResource FieldLabel}" />
-                                                    <TextBox x:Name="TxtNestedSubBadge" TextChanged="NestedSubField_Changed" />
-                                                </StackPanel>
-                                                <StackPanel Grid.Column="4">
-                                                    <TextBlock Text="Dot px" Style="{StaticResource FieldLabel}" />
-                                                    <TextBox x:Name="TxtNestedSubSizeDot" TextChanged="NestedSubField_Changed" />
-                                                </StackPanel>
-                                            </Grid>
-                                        </StackPanel>
-                                    </Grid>
-
-                                    <TextBlock x:Name="EditorStatusText" Text="Edit any button, Gemini AI helper, Stay-Open flag, or nested sub-menu, then click Save &amp; Apply."
-                                               FontSize="12" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Margin="0,10,0,0" />
-                                </StackPanel>
-                            </Border>
                         </StackPanel>
-                    </ScrollViewer>
-                </Grid>
-            </Grid>
+                    </Grid>
+                </StackPanel>
+            </ScrollViewer>
 
-            <!-- PAGE 3: APPS & STARTUP -->
-            <ScrollViewer x:Name="PageApps" VerticalScrollBarVisibility="Auto" Padding="0,0,6,0" Visibility="Collapsed">
+            <!-- =================================================================== -->
+            <!-- PAGE 3: CONSOLIDATED SETTINGS TAB (THEME, STARTUP, GEMINI, APPS)    -->
+            <!-- =================================================================== -->
+            <ScrollViewer x:Name="PageSettings" VerticalScrollBarVisibility="Auto" Padding="0,0,6,0" Visibility="Collapsed">
                 <StackPanel>
-                    <TextBlock Text="Apps &amp; Startup" Style="{StaticResource PageTitle}" />
-                    <TextBlock Text="Choose where the stylus wheel activates, startup preferences, and Floating Compact Touch Keyboard behavior." Style="{StaticResource PageSubtitle}" />
+                    <TextBlock Text="Settings" Style="{StaticResource PageTitle}" />
+                    <TextBlock Text="App theme, two-way Windows Startup sync, Compact Floating Keyboard, Gemini Drive folders, and per-app activation." Style="{StaticResource PageSubtitle}" />
 
+                    <!-- App Theme + Windows Startup Sync + Compact Keyboard + Updates -->
                     <Border Style="{StaticResource CardStyle}">
                         <StackPanel>
-                            <TextBlock Text="STARTUP &amp; WORKFLOW" Style="{StaticResource KickerText}" />
-                            <CheckBox x:Name="ChkStartWithWindows" Content="Run TatchiPen Ringu automatically when Windows starts (minimized to tray)" Checked="SettingCheckChanged" Unchecked="SettingCheckChanged" />
-                            <CheckBox x:Name="ChkAutoKeyboardText" Content="Open Windows 11 Floating Compact Touch Keyboard automatically on Text (T)" Checked="SettingCheckChanged" Unchecked="SettingCheckChanged" />
-                            <CheckBox x:Name="ChkFallbackHotkey" Content="Enable Ctrl+Alt+Space keyboard shortcut to open or close the wheel" Checked="SettingCheckChanged" Unchecked="SettingCheckChanged" />
-                            <CheckBox x:Name="ChkAutoCheckUpdates" Content="Check for updates automatically on startup" Checked="SettingCheckChanged" Unchecked="SettingCheckChanged" />
+                            <TextBlock Text="GENERAL, THEME &amp; WINDOWS STARTUP" Style="{StaticResource KickerText}" />
+
+                            <WrapPanel Margin="0,0,0,12" VerticalAlignment="Center">
+                                <StackPanel Margin="0,0,16,6" VerticalAlignment="Center">
+                                    <TextBlock Text="App Theme" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" />
+                                    <TextBlock Text="Follow Windows System Light/Dark mode automatically or choose a fixed theme" FontSize="11.5" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <Border Width="228" Background="{DynamicResource BgInput}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1.2" CornerRadius="10" Padding="3" VerticalAlignment="Center">
+                                    <UniformGrid Columns="3">
+                                        <Button x:Name="BtnThemeSystem" Content="System" MinHeight="30" Padding="4,4" FontSize="12" Style="{StaticResource SecondaryBtn}" BorderThickness="0" Click="ThemeMode_Click" Tag="System" />
+                                        <Button x:Name="BtnThemeDark" Content="Dark" MinHeight="30" Padding="4,4" FontSize="12" Style="{StaticResource SecondaryBtn}" BorderThickness="0" Click="ThemeMode_Click" Tag="Dark" />
+                                        <Button x:Name="BtnThemeLight" Content="Light" MinHeight="30" Padding="4,4" FontSize="12" Style="{StaticResource SecondaryBtn}" BorderThickness="0" Click="ThemeMode_Click" Tag="Light" />
+                                    </UniformGrid>
+                                </Border>
+                            </WrapPanel>
+
+                            <CheckBox x:Name="ChkStartWithWindows" Content="Run TatchiPen Ringu automatically when Windows starts (two-way synced with Windows Settings)" Checked="SettingCheckChanged" Unchecked="SettingCheckChanged" />
+                            <TextBlock x:Name="LblStartupSyncStatus" Text="Synced with Windows Settings &amp; Task Manager" FontSize="11.5" Foreground="{DynamicResource AccentBrush}" Margin="30,-2,0,8" TextWrapping="Wrap" />
+
+                            <CheckBox x:Name="ChkAutoKeyboardText" Content="Open Windows 11 Floating Compact Touch Keyboard automatically when selecting Text (T)" Checked="SettingCheckChanged" Unchecked="SettingCheckChanged" />
+                            <CheckBox x:Name="ChkAutoCheckUpdates" Content="Check for verified updates automatically on startup" Checked="SettingCheckChanged" Unchecked="SettingCheckChanged" />
+                            <CheckBox x:Name="ChkShowUpdatePopups" Content="Show silent non-intrusive popup when a new release is available" Checked="SettingCheckChanged" Unchecked="SettingCheckChanged" />
+
                             <WrapPanel Margin="0,10,0,0">
-                                <Button Content="Test Floating Compact Keyboard" Style="{StaticResource SecondaryBtn}" Click="OpenKeyboard_Click" />
+                                <Button Content="Test Floating Compact Keyboard" Style="{StaticResource SecondaryBtn}" Margin="0,0,8,4" Click="OpenKeyboard_Click" />
+                                <Button x:Name="BtnResetIgnoredUpdate" Content="Reset Ignored Update" Style="{StaticResource SecondaryBtn}" Margin="0,0,0,4" Visibility="Collapsed" Click="ResetIgnoredUpdate_Click" />
                             </WrapPanel>
                         </StackPanel>
                     </Border>
 
+                    <!-- Gemini AI Save & PDF Export Folders -->
                     <Border Style="{StaticResource CardStyle}">
                         <StackPanel>
-                            <TextBlock Text="GEMINI SILENT AUTO-SAVE FOLDER (ALT+G WORKFLOW)" Style="{StaticResource KickerText}" />
-                            <TextBlock Text="When you tap Gemini AI on the wheel, Xournal++ saves silently into this folder (auto-naming untitled notes with zero Save-As dialogs) before Alt+G opens Gemini."
+                            <TextBlock Text="GEMINI AI HELPER FOLDERS &amp; NEW CHAT" Style="{StaticResource KickerText}" />
+                            <TextBlock Text="When you tap Gemini AI on the wheel: Xournal++ silently saves the .xopp, exports a fresh PDF via CLI, verifies Google Drive upload completion (no .tmp.drive* locks), opens Gemini (Alt+G), starts a New Chat, and replaces the input box via Ctrl+A."
                                        FontSize="12" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Margin="0,0,0,10" />
-                            <Grid>
+
+                            <TextBlock Text=".xopp Save Folder (Google Drive-synced Xournal folder)" Style="{StaticResource FieldLabel}" />
+                            <Grid Margin="0,0,0,10">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <TextBox x:Name="TxtGeminiAutoSaveFolder" Grid.Column="0" LostFocus="GeminiAutoSaveFolder_LostFocus" />
+                                <TextBox x:Name="TxtGeminiAutoSaveFolder" Grid.Column="0" LostFocus="GeminiFolders_LostFocus" />
                                 <Button Grid.Column="1" Content="Browse..." Style="{StaticResource SecondaryBtn}" Margin="8,0,0,0" Click="BrowseGeminiAutoSaveFolder_Click" />
                                 <Button Grid.Column="2" Content="Default" Style="{StaticResource SecondaryBtn}" Margin="8,0,0,0" Click="ResetGeminiAutoSaveFolder_Click" />
                             </Grid>
+
+                            <TextBlock Text="PDF Export Folder (converted via xournalpp --create-pdf)" Style="{StaticResource FieldLabel}" />
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="TxtGeminiPdfExportFolder" Grid.Column="0" LostFocus="GeminiFolders_LostFocus" />
+                                <Button Grid.Column="1" Content="Browse..." Style="{StaticResource SecondaryBtn}" Margin="8,0,0,0" Click="BrowseGeminiPdfExportFolder_Click" />
+                                <Button Grid.Column="2" Content="Default" Style="{StaticResource SecondaryBtn}" Margin="8,0,0,0" Click="ResetGeminiPdfExportFolder_Click" />
+                            </Grid>
+
+                            <WrapPanel VerticalAlignment="Center">
+                                <CheckBox x:Name="ChkGeminiStartNewChatGlobal" Content="Always trigger New Chat inside Gemini" Margin="0,0,16,4" Checked="SettingCheckChanged" Unchecked="SettingCheckChanged" />
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="New Chat Shortcut:" FontSize="12" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <TextBox x:Name="TxtGeminiNewChatGlobal" Width="136" LostFocus="GeminiFolders_LostFocus" />
+                                </StackPanel>
+                            </WrapPanel>
                         </StackPanel>
                     </Border>
 
+                    <!-- Upgraded Per-App Activation with Reliable EnumWindows Detection -->
                     <Border Style="{StaticResource CardStyle}" Margin="0">
                         <StackPanel>
-                            <TextBlock Text="PER-APP ACTIVATION" Style="{StaticResource KickerText}" />
-                            <TextBlock Text="Active apps allowed to open the stylus wheel:" Style="{StaticResource FieldLabel}" />
+                            <TextBlock Text="PER-APP ACTIVATION (LIVE RUNNING APP DETECTION)" Style="{StaticResource KickerText}" />
+                            <TextBlock Text="Choose which active applications allow the stylus wheel to open:" Style="{StaticResource FieldLabel}" />
                             <ComboBox x:Name="CmbActivationMode" SelectionChanged="ActivationMode_Changed" Margin="0,0,0,12">
                                 <ComboBoxItem Content="Xournal++ Only (Recommended for note-taking)" Tag="XournalOnly" />
-                                <ComboBoxItem Content="Selected Apps List (Xournal++ + custom apps)" Tag="AllowedAppsOnly" />
-                                <ComboBoxItem Content="Everywhere (Any foreground Windows app)" Tag="Everywhere" />
+                                <ComboBoxItem Content="Selected Apps List (Xournal++ + chosen running apps)" Tag="AllowedAppsOnly" />
+                                <ComboBoxItem Content="Everywhere (Any foreground Windows application)" Tag="Everywhere" />
                             </ComboBox>
 
                             <StackPanel x:Name="PanelAllowedApps" Visibility="Collapsed">
-                                <TextBlock Text="Allowed Process Names (e.g. xournalpp, onenote, msedge)" Style="{StaticResource FieldLabel}" />
+                                <TextBlock Text="Pick a currently running application (auto-refreshes when opened):" Style="{StaticResource FieldLabel}" />
+                                <Grid Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <ComboBox x:Name="CmbRunningApps" Grid.Column="0" DropDownOpened="RunningApps_DropDownOpened" />
+                                    <Button Grid.Column="1" Content="+ Add App" Style="{StaticResource AccentOutlineBtn}" Margin="8,0,0,0" Click="AddRunningApp_Click" />
+                                    <Button Grid.Column="2" Content="Refresh" Style="{StaticResource SecondaryBtn}" Margin="6,0,0,0" Click="RefreshRunningApps_Click" />
+                                </Grid>
+
+                                <TextBlock Text="Or add process name manually (e.g. xournalpp, onenote, msedge):" Style="{StaticResource FieldLabel}" />
                                 <Grid Margin="0,0,0,10">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="10" />
-                                        <ColumnDefinition Width="180" />
-                                        <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <TextBox x:Name="TxtNewAllowedApp" Grid.Column="0" />
                                     <Button Grid.Column="1" Content="Add" Style="{StaticResource SecondaryBtn}" Margin="8,0,0,0" Click="AddAllowedApp_Click" />
-                                    <ComboBox x:Name="CmbRunningApps" Grid.Column="3" />
-                                    <Button Grid.Column="4" Content="+ Running" Style="{StaticResource SecondaryBtn}" Margin="8,0,0,0" Click="AddRunningApp_Click" />
                                 </Grid>
+
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <ListBox x:Name="LstAllowedApps" Grid.Column="0" Height="110" />
+                                    <ListBox x:Name="LstAllowedApps" Grid.Column="0" Height="112" />
                                     <Button Grid.Column="1" Content="Remove" Style="{StaticResource DangerBtn}" VerticalAlignment="Top" Margin="10,0,0,0" Click="RemoveAllowedApp_Click" />
                                 </Grid>
                             </StackPanel>
@@ -1307,7 +1154,9 @@
                 </StackPanel>
             </ScrollViewer>
 
-            <!-- PAGE 4: ABOUT, UPDATES & LEGAL -->
+            <!-- =================================================================== -->
+            <!-- PAGE 4: ABOUT, UPDATES & LEGAL                                      -->
+            <!-- =================================================================== -->
             <ScrollViewer x:Name="PageAbout" VerticalScrollBarVisibility="Auto" Padding="0,0,6,0" Visibility="Collapsed">
                 <StackPanel>
                     <TextBlock Text="About &amp; Updates" Style="{StaticResource PageTitle}" />
@@ -1317,9 +1166,9 @@
                         <StackPanel>
                             <TextBlock Text="ATTRIBUTION &amp; VERSION" Style="{StaticResource KickerText}" />
                             <TextBlock Text="TatchiPen Ringu was made with AI." FontSize="19" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" />
-                            <TextBlock x:Name="UpdateVersionLine" Text="Installed Version: v2.0.0  •  Copyright © 2026 veltz-org  •  Apache License 2.0"
+                            <TextBlock x:Name="UpdateVersionLine" Text="Installed Version: v3.0.0  •  Copyright © 2026 veltz-org  •  Apache License 2.0"
                                        FontSize="13" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" Margin="0,6,0,8" TextWrapping="Wrap" />
-                            <TextBlock Text="An original, strictly stylus-only Windows 11 radial tool wheel for Xournal++ — event-driven for 0% idle battery drain, zero-snap-back PT_TOUCH Pen Lock, Smart Gemini AI Homework Helper, and 6 light/dark wheel architectures."
+                            <TextBlock Text="An original, strictly stylus-only Windows 11 radial tool wheel for Xournal++ — event-driven for 0% idle battery drain, ruler-safe zero-black-screen Win32 Touch Lock, 6-step Gemini PDF + Drive AI Helper, Compact Floating Keyboard recovery, Concept B dynamic accent icon, and 6 distinct wheel styles including Floating Bubbles and Real App Icons."
                                        TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource TextSecondary}" />
                         </StackPanel>
                     </Border>
@@ -1346,7 +1195,7 @@
                                        TextWrapping="Wrap" FontSize="12.5" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,7" />
                             <TextBlock Text="• Privacy &amp; Battery: 100% local-only with zero telemetry, zero keystroke logging, zero always-on global mouse/keyboard hooks when idle, and zero background polling."
                                        TextWrapping="Wrap" FontSize="12.5" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,7" />
-                            <TextBlock Text="• Security: Runs unprivileged (asInvoker), validates all Ring Editor shortcuts/commands/URLs, and pins HTTPS + mandatory SHA-256 checksums for all updates."
+                            <TextBlock Text="• Security: Runs unprivileged (asInvoker), validates all Ring Editor shortcuts/commands/URLs, ignores Drive sync temp files, and enforces HTTPS + mandatory SHA-256 checksums for all updates."
                                        TextWrapping="Wrap" FontSize="12.5" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,12" />
                             <WrapPanel>
                                 <Button Content="LICENSE" Style="{StaticResource SecondaryBtn}" Margin="0,0,8,6" Click="OpenLicense_Click" />

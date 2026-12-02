@@ -23,6 +23,7 @@ public partial class App : Application
     private AutoUpdateService? _updater;
     private ActionRingWindow? _ringWindow;
     private MainWindow? _mainWindow;
+    private DemoCanvasWindow? _demoCanvas;
     private TrayIconService? _trayIcon;
 
     private IntPtr _targetForegroundHwnd;
@@ -67,24 +68,26 @@ public partial class App : Application
         AppPaths.EnsureDirectories();
         bool isFirstRun = !System.IO.File.Exists(AppPaths.SettingsFile);
         _settings = AppSettings.Load();
+
+        // Two-way Windows Startup sync (Run + Explorer\StartupApproved\Run)
+        bool windowsStartupEnabled = StartupManager.IsEnabled();
         if (isFirstRun)
         {
-            // Respect the user's "Run on Windows startup" choice made in the Windows Setup wizard.
-            _settings.StartWithWindows = StartupManager.IsEnabled();
+            _settings.StartWithWindows = windowsStartupEnabled;
             _settings.Save();
         }
-        else if (StartupManager.IsEnabled())
+        else if (windowsStartupEnabled)
         {
-            // Keep existing startup registry path synced if the user reinstalled to a new location.
             _settings.StartWithWindows = true;
             StartupManager.SetEnabled(true);
         }
         else if (_settings.StartWithWindows)
         {
-            // Startup entry was removed externally (e.g., Task Manager or Setup wizard) — honor that choice.
+            // User disabled TatchiPen Ringu in Windows Settings / Task Manager — honor that choice!
             _settings.StartWithWindows = false;
             _settings.Save();
         }
+
         _ringLayout = RingLayoutStore.Load();
         AppLogger.Info($"{AppPaths.AppDisplayName} v{AppPaths.CurrentVersion} starting (args={string.Join(' ', e.Args)})");
 
@@ -113,8 +116,9 @@ public partial class App : Application
             AppLogger.Info($"Ring dismissed ({reason})");
         };
 
-        _trayIcon = new TrayIconService();
+        _trayIcon = new TrayIconService(_settings.WheelAccentColorHex, _settings.IsEffectiveAppLightTheme());
         _trayIcon.OpenSettingsRequested += () => ShowMainWindow(tabIndex: 0);
+        _trayIcon.OpenDemoCanvasRequested += OpenDemoCanvas;
         _trayIcon.OpenTesterRequested += () => ShowMainWindow(tabIndex: 1);
         _trayIcon.OpenEditorRequested += () => ShowMainWindow(tabIndex: 2);
         _trayIcon.TestRingRequested += ShowTestRingAtCursor;
@@ -150,14 +154,23 @@ public partial class App : Application
 
         _bridge.StateUpdated += st =>
         {
-            _ = _mainWindow?.Dispatcher.BeginInvoke(() => _mainWindow.RefreshOverviewStatus());
+            // Keep ruler-aware Touch Lock and live wheel active-state badges synced in real time!
+            _scrollLock?.UpdateXournalState(st);
+            _ = Dispatcher.BeginInvoke(() =>
+            {
+                if (_ringWindow is not null && _ringWindow.IsRingOpen && !IsDemoTargetActive())
+                    _ringWindow.UpdateLiveState(st, _scrollLock?.IsLocked ?? false);
+                _mainWindow?.RefreshOverviewStatus();
+            });
         };
+
         _scrollLock.LockStateChanged += locked =>
         {
             _ = Dispatcher.BeginInvoke(() =>
             {
                 _trayIcon?.UpdateState(locked, _settings.TriggersEnabled);
-                _ringWindow?.UpdateLiveState(_bridge.LastState, locked);
+                if (!IsDemoTargetActive())
+                    _ringWindow?.UpdateLiveState(_bridge.LastState, locked);
                 _mainWindow?.RefreshOverviewStatus();
             });
         };
@@ -189,6 +202,7 @@ public partial class App : Application
                 else if (msg == "SHOW_TESTER") ShowMainWindow(1);
                 else if (msg == "SHOW_STYLE") ShowMainWindow(0);
                 else if (msg == "SHOW_EDITOR") ShowMainWindow(2);
+                else if (msg == "SHOW_DEMO") OpenDemoCanvas();
                 else if (msg == "SHOW_RING") ShowTestRingAtCursor();
             });
         };
@@ -211,14 +225,75 @@ public partial class App : Application
             {
                 await Task.Delay(TimeSpan.FromSeconds(8));
                 var check = await _updater.CheckForUpdatesAsync();
-                if (check.UpdateAvailable)
+                if (_settings is not null && UpdateNotificationWindow.ShouldShowPopup(_settings, check))
                 {
-                    _ = Dispatcher.BeginInvoke(() =>
-                        _trayIcon?.ShowBalloon($"{AppPaths.AppDisplayName} Update Available",
-                            $"Version v{check.LatestVersion} is ready to install from Updates & About."));
+                    _ = Dispatcher.BeginInvoke(() => ShowQuietUpdatePopup(check));
                 }
             });
         }
+    }
+
+    private void ShowQuietUpdatePopup(UpdateCheckResult check)
+    {
+        if (_settings is null) return;
+        var popup = new UpdateNotificationWindow(_settings, check);
+        popup.ChoiceSelected += async (choice, res) =>
+        {
+            if (choice == UpdatePopupChoice.UpdateNow)
+            {
+                ShowMainWindow(tabIndex: 4);
+                if (_mainWindow is not null)
+                    await _mainWindow.TriggerUpdateCheckAsync();
+            }
+            else if (choice == UpdatePopupChoice.IgnoreVersion)
+            {
+                _settings.IgnoredUpdateVersion = res.LatestVersion;
+                _settings.Save();
+            }
+            else if (choice == UpdatePopupChoice.DontShowAgain)
+            {
+                _settings.SuppressUpdatePopups = true;
+                _settings.Save();
+                _mainWindow?.RefreshAllUi();
+            }
+        };
+        popup.Show();
+    }
+
+    private bool IsDemoTargetActive()
+        => _demoCanvas is not null && _demoCanvas.IsVisible &&
+           (_targetForegroundHwnd == _demoCanvas.Hwnd || Win32.GetForegroundWindow() == _demoCanvas.Hwnd);
+
+    private void OpenDemoCanvas()
+    {
+        if (_settings is null || _inputHook is null) return;
+
+        if (_demoCanvas is not null && _demoCanvas.IsLoaded)
+        {
+            _demoCanvas.ApplyTheme();
+            if (!_demoCanvas.IsVisible) _demoCanvas.Show();
+            _demoCanvas.Activate();
+            return;
+        }
+
+        _demoCanvas = new DemoCanvasWindow(_settings);
+        if (_mainWindow is not null && _mainWindow.IsVisible)
+            _demoCanvas.Owner = _mainWindow;
+
+        _demoCanvas.OpenDemoWheelRequested += (sx, sy) =>
+        {
+            if (_demoCanvas is not null)
+                OnRingTriggerRequested(sx, sy, _demoCanvas.Hwnd, "demo_canvas_button");
+        };
+        _demoCanvas.Closed += (_, _) =>
+        {
+            if (_inputHook is not null) _inputHook.DemoCanvasHwnd = IntPtr.Zero;
+            _demoCanvas = null;
+        };
+
+        _demoCanvas.Show();
+        _demoCanvas.Activate();
+        _inputHook.DemoCanvasHwnd = _demoCanvas.Hwnd;
     }
 
     private void OnRingTriggerRequested(int screenX, int screenY, IntPtr fgHwnd, string reason)
@@ -228,11 +303,16 @@ public partial class App : Application
 
         _targetForegroundHwnd = fgHwnd;
         _inputHook.IsRingVisible = true;
-        _ringWindow.ShowAtScreenPoint(screenX, screenY, _bridge.LastState, _scrollLock.IsLocked);
+
+        bool isDemo = _demoCanvas is not null && _demoCanvas.IsVisible && fgHwnd == _demoCanvas.Hwnd;
+        var state = isDemo ? _demoCanvas!.DemoState : _bridge.LastState;
+        bool locked = isDemo ? _demoCanvas!.DemoTouchLocked : _scrollLock.IsLocked;
+
+        _ringWindow.ShowAtScreenPoint(screenX, screenY, state, locked);
         _inputHook.RingOverlayHwnd = _ringWindow.Hwnd;
         _triggerCount++;
         _mainWindow?.RecordTrigger();
-        AppLogger.Info($"Ring opened (reason={reason}, xournalTarget={Win32.IsXournalWindow(fgHwnd)})");
+        AppLogger.Info($"Ring opened (reason={reason}, demo={isDemo}, xournalTarget={Win32.IsXournalWindow(fgHwnd)})");
     }
 
     private void ShowTestRingAtCursor()
@@ -249,8 +329,14 @@ public partial class App : Application
             _mainWindow = new MainWindow(_settings!, _ringLayout, _inputHook!, _bridge!, _scrollLock!, _touchKeyboard!, _updater!);
             if (_setupResult is not null) _mainWindow.SetSetupSummary(_setupResult);
             for (int i = 0; i < _triggerCount; i++) _mainWindow.RecordTrigger();
-            _mainWindow.TestRingRequested += ShowTestRingAtCursor;
-            _mainWindow.SettingsChanged += () => _trayIcon?.UpdateState(_scrollLock!.IsLocked, _settings!.TriggersEnabled);
+            _mainWindow.OpenDemoCanvasRequested += OpenDemoCanvas;
+            _mainWindow.SettingsChanged += () =>
+            {
+                if (_settings is null || _scrollLock is null) return;
+                _trayIcon?.UpdateAccentAndTheme(_settings.WheelAccentColorHex, _settings.IsEffectiveAppLightTheme());
+                _trayIcon?.UpdateState(_scrollLock.IsLocked, _settings.TriggersEnabled);
+                _demoCanvas?.ApplyTheme();
+            };
             _mainWindow.LayoutSaved += newItems =>
             {
                 _ringLayout = newItems;
@@ -276,6 +362,15 @@ public partial class App : Application
         if (_bridge is null || _touchKeyboard is null || _clipboard is null || _appLauncher is null || _geminiHelper is null || _scrollLock is null || _settings is null)
             return;
 
+        // Route Demo Canvas wheel selections cleanly into the interactive Demo Canvas!
+        if (_demoCanvas is not null && _demoCanvas.IsVisible && _targetForegroundHwnd == _demoCanvas.Hwnd)
+        {
+            _demoCanvas.ApplySimulatedAction(action, label);
+            if (action.KeepWheelOpen)
+                _ringWindow?.UpdateLiveState(_demoCanvas.DemoState, _demoCanvas.DemoTouchLocked);
+            return;
+        }
+
         // Wait briefly after pointer-up so stylus release settles cleanly before dispatching shortcuts or Shell UI
         await Task.Delay(action.KeepWheelOpen ? 20 : 35);
 
@@ -298,16 +393,21 @@ public partial class App : Application
                     break;
 
                 case RingActionKind.GeminiHomeworkHelper:
-                    await _geminiHelper.RunHomeworkHelperAsync(_targetForegroundHwnd, action, _bridge, _settings.ResolveGeminiAutoSaveFolder());
+                    await _geminiHelper.RunHomeworkHelperAsync(
+                        _targetForegroundHwnd,
+                        action,
+                        _bridge,
+                        configuredAutoSaveFolder: _settings.ResolveGeminiAutoSaveFolder(),
+                        configuredPdfExportFolder: _settings.ResolveGeminiPdfExportFolder(),
+                        overrideStartNewChat: action.GeminiStartNewChat && _settings.GeminiStartNewChat,
+                        overrideNewChatShortcut: string.IsNullOrWhiteSpace(action.GeminiNewChatShortcut)
+                            ? _settings.GeminiNewChatShortcut
+                            : action.GeminiNewChatShortcut);
                     break;
 
                 case RingActionKind.ToggleScrollZoomLock:
-                    bool locked = await _scrollLock.ToggleAsync(_targetForegroundHwnd);
-                    string modeDesc = _scrollLock.IsHardwareTouchTaskReady
-                        ? "Hardware finger-touch mute active (stylus & rulers stay 100% smooth)."
-                        : "PT_TOUCH Finger Shield active (zero snap-back; stylus & rulers stay 100% smooth).";
-                    _trayIcon?.ShowBalloon("Pen Lock",
-                        locked ? $"LOCKED: {modeDesc}" : "Pen Lock UNLOCKED");
+                    // Silent, zero-black-screen, zero-balloon-spam Touch Lock toggle!
+                    await _scrollLock.ToggleAsync(_targetForegroundHwnd);
                     break;
 
                 case RingActionKind.OpenCompactKeyboard:
@@ -362,7 +462,10 @@ public partial class App : Application
         {
             _ = Dispatcher.BeginInvoke(() =>
             {
+                if (_settings is not null)
+                    _trayIcon?.UpdateAccentAndTheme(_settings.WheelAccentColorHex, _settings.IsEffectiveAppLightTheme());
                 _mainWindow?.RefreshForSystemThemeChange();
+                _demoCanvas?.ApplyTheme();
             });
         }
     }

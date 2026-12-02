@@ -43,12 +43,14 @@ public enum StylusTriggerGesture
 public enum WheelVisualStyle
 {
     MinimalOpen,          // Default: frameless floating circular medallions with clean accent rims & maximum canvas visibility
-    SoftPills,            // Airy rounded-squircle floating pads with clean top notch markers
+    FloatingBubbles,      // Must-have: translucent glass floating bubbles with smooth ambient bobbing animation while open
+    RealAppIcons,         // Must-have: uses Xournal++'s real official Lucide toolbar SVG icons on crisp tool cards
     SegmentedArc,         // Sculpted modern floating annular arc petals with crisp radial seams
-    OrbitNodes,           // Minimal geometric orbital wireframe connecting precision circular nodes
     PrecisionDials,       // Chamfered architectural octagonal instrument pads around a slim center dial
-    IconSignature,        // Bold geometric segmented dial echoing TatchiPen Ringu's flat 2D vector icon
-    // Legacy v1.5 aliases (mapped cleanly on load)
+    IconSignature,        // Bold geometric segmented dial echoing TatchiPen Ringu's Concept B icon
+    // Legacy aliases (mapped cleanly on load for backward compatibility)
+    SoftPills,
+    OrbitNodes,
     ClassicSegmented,
     IconStyle,
     PrecisionTiles,
@@ -78,27 +80,39 @@ public sealed class AppSettings
     public StylusTriggerGesture TriggerGesture { get; set; } = StylusTriggerGesture.HoverShortPress;
     public ushort FirstButtonHidUsage { get; set; } = 0x44; // Default MPP 2.0 Front Side BarrelSwitch
     public ushort TopButtonHidUsage { get; set; } = 0x3C;   // Default MPP 2.0 Top/Tail Invert (or auto-detected)
-    public bool EnableFallbackHotkey { get; set; } = true;  // Ctrl+Alt+Space keyboard accessibility shortcut
+    public bool EnableFallbackHotkey { get; set; } = false; // Removed from UI; kept disabled by default for strictly stylus UX
     public bool AutoOpenCompactKeyboardOnText { get; set; } = true;
     public bool AutoCheckUpdatesOnStartup { get; set; } = true;
+
+    // Quiet Update Notification Preferences
+    public string IgnoredUpdateVersion { get; set; } = "";
+    public bool SuppressUpdatePopups { get; set; } = false;
 
     // Per-App Activation
     public AppActivationMode ActivationMode { get; set; } = AppActivationMode.XournalOnly;
     public List<string> AllowedProcessNames { get; set; } = ["xournalpp"];
 
-    // Sensible tuned stylus timing defaults (kept clean in JSON without cluttering Settings UI)
+    // Sensible tuned stylus timing defaults
     public int HoverShortPressMaxMs { get; set; } = 420;
     public int HoldTriggerMs { get; set; } = 220;
     public int DoubleTapWindowMs { get; set; } = 360;
     public int HoverHoldArmWindowMs { get; set; } = 480;
     public int SubRingHoverDelayMs { get; set; } = 75;
 
-    // Theme, Per-Wheel-Style Theme Override, Wheel Style & Unified Color Wheel Accent
+    // Theme, Per-Wheel-Style Theme Override, Wheel Style, Unified Color Wheel Accent & Auto-Saved Swatches
     public AppThemeMode ThemeMode { get; set; } = AppThemeMode.System;
     public AppThemeMode WheelThemeMode { get; set; } = AppThemeMode.System;
     public WheelVisualStyle WheelStyle { get; set; } = WheelVisualStyle.MinimalOpen;
-    public string WheelAccentColorHex { get; set; } = "#2574F5";
+    public string WheelAccentColorHex { get; set; } = "#4C9AFF";
+    public List<string> CustomColorSwatches { get; set; } = [];
+
+    // Gemini AI Helper Pipeline Settings (Save Folder, PDF Export Folder, New Chat)
     public string GeminiAutoSaveFolder { get; set; } = ""; // Blank => Documents\Xournal
+    public string GeminiPdfExportFolder { get; set; } = ""; // Blank => Same as GeminiAutoSaveFolder (Documents\Xournal)
+    public bool GeminiStartNewChat { get; set; } = true;
+    public string GeminiNewChatShortcut { get; set; } = "Ctrl+Shift+O";
+
+    // Wheel Display & Motion
     public double RingScale { get; set; } = 1.05;
     public double RingOpacity { get; set; } = 0.97;
     public bool ShowCenterReadout { get; set; } = true;
@@ -109,10 +123,6 @@ public sealed class AppSettings
     public bool MagneticPullEnabled { get; set; } = true;
     public double MagneticPullStrength { get; set; } = 0.68;
 
-    // Hardware Touchscreen Palm Guard State
-    public string? TouchScreenInstanceId { get; set; }
-    public bool TouchLockWasActive { get; set; } = false;
-
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
         WriteIndented = true
@@ -120,9 +130,11 @@ public sealed class AppSettings
 
     public static WheelVisualStyle NormalizeWheelStyle(WheelVisualStyle style) => style switch
     {
+        WheelVisualStyle.SoftPills => WheelVisualStyle.FloatingBubbles,
+        WheelVisualStyle.OrbitNodes => WheelVisualStyle.MinimalOpen,
         WheelVisualStyle.ClassicSegmented => WheelVisualStyle.SegmentedArc,
         WheelVisualStyle.IconStyle => WheelVisualStyle.IconSignature,
-        WheelVisualStyle.PrecisionTiles => WheelVisualStyle.SoftPills,
+        WheelVisualStyle.PrecisionTiles => WheelVisualStyle.PrecisionDials,
         WheelVisualStyle.DaylightHighContrast => WheelVisualStyle.SegmentedArc,
         _ => style
     };
@@ -148,13 +160,45 @@ public sealed class AppSettings
         return AppPaths.DefaultXournalAutoSaveDir;
     }
 
+    public string ResolveGeminiPdfExportFolder()
+    {
+        if (!string.IsNullOrWhiteSpace(GeminiPdfExportFolder) &&
+            InputSanitizer.TryValidateAutoSaveFolder(GeminiPdfExportFolder, out var normalized, out _))
+            return normalized;
+        return ResolveGeminiAutoSaveFolder();
+    }
+
+    /// <summary>
+    /// Auto-saves a custom Color Wheel pick into the user's Custom Swatches Palette (deduplicated, max 12).
+    /// </summary>
+    public bool RecordCustomColorSwatch(string hex)
+    {
+        string clean = InputSanitizer.SanitizeHexColor(hex, "").ToUpperInvariant();
+        if (string.IsNullOrEmpty(clean)) return false;
+
+        CustomColorSwatches ??= [];
+        int existing = CustomColorSwatches.FindIndex(c => string.Equals(c, clean, StringComparison.OrdinalIgnoreCase));
+        if (existing == 0) return false;
+        if (existing > 0) CustomColorSwatches.RemoveAt(existing);
+
+        CustomColorSwatches.Insert(0, clean);
+        if (CustomColorSwatches.Count > 12)
+            CustomColorSwatches.RemoveRange(12, CustomColorSwatches.Count - 12);
+        return true;
+    }
+
+    public bool RemoveCustomColorSwatch(string hex)
+    {
+        if (CustomColorSwatches is null) return false;
+        return CustomColorSwatches.RemoveAll(c => string.Equals(c, hex, StringComparison.OrdinalIgnoreCase)) > 0;
+    }
+
     public WheelPalette ResolveWheelPalette()
     {
-        string accent = InputSanitizer.SanitizeHexColor(WheelAccentColorHex, "#2574F5");
+        string accent = InputSanitizer.SanitizeHexColor(WheelAccentColorHex, "#4C9AFF");
         bool isLight = IsEffectiveWheelLightTheme();
         var normStyle = NormalizeWheelStyle(WheelStyle);
 
-        // Compute readable foreground on top of the active accent fill (WCAG luminance check)
         string activeTextHex = IsBrightHex(accent) ? "#0F172A" : "#FFFFFF";
 
         if (isLight)
@@ -175,12 +219,26 @@ public sealed class AppSettings
                     IsLight: true,
                     AlternatingIconSegments: true),
 
-                WheelVisualStyle.OrbitNodes => new WheelPalette(
-                    BaseHex: "#F1F5FA",
+                WheelVisualStyle.FloatingBubbles => new WheelPalette(
+                    BaseHex: "#F4F8FF",
+                    SurfaceHex: "#F8FBFF",
+                    AltSegmentHex: "#EDF3FC",
+                    BorderHex: "#8EA5C4",
+                    SegmentAccentHex: "#5B6F8A",
+                    ActiveHighlightHex: accent,
+                    ActiveTextHex: activeTextHex,
+                    TextPrimaryHex: "#0F172A",
+                    TextSecondaryHex: "#475569",
+                    DividerHex: "#CBD5E1",
+                    IsLight: true,
+                    AlternatingIconSegments: false),
+
+                WheelVisualStyle.RealAppIcons => new WheelPalette(
+                    BaseHex: "#F2F5FA",
                     SurfaceHex: "#FFFFFF",
-                    AltSegmentHex: "#F8FAFC",
-                    BorderHex: "#94A3B8",
-                    SegmentAccentHex: "#64748B",
+                    AltSegmentHex: "#EEF2F7",
+                    BorderHex: "#8FA3BD",
+                    SegmentAccentHex: "#475569",
                     ActiveHighlightHex: accent,
                     ActiveTextHex: activeTextHex,
                     TextPrimaryHex: "#0F172A",
@@ -209,30 +267,44 @@ public sealed class AppSettings
         return normStyle switch
         {
             WheelVisualStyle.IconSignature => new WheelPalette(
-                BaseHex: "#141D2B",
-                SurfaceHex: "#1E2B40",
-                AltSegmentHex: "#26354E",
-                BorderHex: "#556A8A",
+                BaseHex: "#1E2026",
+                SurfaceHex: "#282C35",
+                AltSegmentHex: "#313643",
+                BorderHex: "#556075",
                 SegmentAccentHex: "#CBD5E1",
                 ActiveHighlightHex: accent,
                 ActiveTextHex: activeTextHex,
                 TextPrimaryHex: "#F8FAFC",
                 TextSecondaryHex: "#B8C7DC",
-                DividerHex: "#0C121D",
+                DividerHex: "#111318",
                 IsLight: false,
                 AlternatingIconSegments: true),
 
-            WheelVisualStyle.OrbitNodes => new WheelPalette(
-                BaseHex: "#101621",
-                SurfaceHex: "#192232",
-                AltSegmentHex: "#1E293B",
-                BorderHex: "#526582",
+            WheelVisualStyle.FloatingBubbles => new WheelPalette(
+                BaseHex: "#121A28",
+                SurfaceHex: "#1B273B",
+                AltSegmentHex: "#213048",
+                BorderHex: "#5B749A",
                 SegmentAccentHex: "#CBD5E1",
                 ActiveHighlightHex: accent,
                 ActiveTextHex: activeTextHex,
                 TextPrimaryHex: "#F8FAFC",
-                TextSecondaryHex: "#B6C6DC",
-                DividerHex: "#0A0E16",
+                TextSecondaryHex: "#BFD0E6",
+                DividerHex: "#0B111B",
+                IsLight: false,
+                AlternatingIconSegments: false),
+
+            WheelVisualStyle.RealAppIcons => new WheelPalette(
+                BaseHex: "#161B24",
+                SurfaceHex: "#202736",
+                AltSegmentHex: "#262F40",
+                BorderHex: "#566782",
+                SegmentAccentHex: "#CBD5E1",
+                ActiveHighlightHex: accent,
+                ActiveTextHex: activeTextHex,
+                TextPrimaryHex: "#F8FAFC",
+                TextSecondaryHex: "#B8C7DC",
+                DividerHex: "#0E1219",
                 IsLight: false,
                 AlternatingIconSegments: false),
 
@@ -250,7 +322,7 @@ public sealed class AppSettings
                 IsLight: false,
                 AlternatingIconSegments: false),
 
-            _ => new WheelPalette( // MinimalOpen (Default), SoftPills, SegmentedArc
+            _ => new WheelPalette( // MinimalOpen (Default), SegmentedArc
                 BaseHex: "#131924",
                 SurfaceHex: "#1C2434",
                 AltSegmentHex: "#222C3F",
@@ -318,14 +390,18 @@ public sealed class AppSettings
             var loaded = JsonSerializer.Deserialize<AppSettings>(json, JsonOpts) ?? new AppSettings();
             if (loaded.AllowedProcessNames is null || loaded.AllowedProcessNames.Count == 0)
                 loaded.AllowedProcessNames = ["xournalpp"];
+            if (loaded.CustomColorSwatches is null)
+                loaded.CustomColorSwatches = [];
             if (loaded.FirstButtonHidUsage == 0)
                 loaded.FirstButtonHidUsage = 0x44;
             if (loaded.TopButtonHidUsage == 0)
                 loaded.TopButtonHidUsage = 0x3C;
             if (loaded.TriggerGesture == StylusTriggerGesture.DoubleRightClick)
                 loaded.TriggerGesture = StylusTriggerGesture.HoverShortPress;
+            if (string.IsNullOrWhiteSpace(loaded.GeminiNewChatShortcut))
+                loaded.GeminiNewChatShortcut = "Ctrl+Shift+O";
 
-            // Smooth upgrade from v1.5 legacy styles (if user had DaylightHighContrast, auto-switch ThemeMode to Light!)
+            // Smooth upgrade from legacy styles
             if (loaded.WheelStyle == WheelVisualStyle.DaylightHighContrast)
             {
                 loaded.ThemeMode = AppThemeMode.Light;
@@ -333,7 +409,6 @@ public sealed class AppSettings
             }
             else if (loaded.WheelStyle == WheelVisualStyle.ClassicSegmented)
             {
-                // Upgrade default users cleanly to the new v2.0 MinimalOpen default!
                 loaded.WheelStyle = WheelVisualStyle.MinimalOpen;
             }
             else
@@ -341,7 +416,7 @@ public sealed class AppSettings
                 loaded.WheelStyle = NormalizeWheelStyle(loaded.WheelStyle);
             }
 
-            loaded.WheelAccentColorHex = InputSanitizer.SanitizeHexColor(loaded.WheelAccentColorHex, "#2574F5");
+            loaded.WheelAccentColorHex = InputSanitizer.SanitizeHexColor(loaded.WheelAccentColorHex, "#4C9AFF");
             return loaded;
         }
         catch (Exception ex)

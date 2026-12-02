@@ -15,10 +15,20 @@ public sealed class XournalState
     public int Color { get; set; } = -1;
     public int PenColor { get; set; } = -1;
     public string PenSize { get; set; } = "";
+    public string PenLineStyle { get; set; } = "plain";
+    public bool PenFill { get; set; }
     public int HighlighterColor { get; set; } = -1;
+    public string HighlighterSize { get; set; } = "";
+    public bool HighlighterFill { get; set; }
+    public bool FillActive { get; set; }
     public string EraserType { get; set; } = "";
     public string EraserSize { get; set; } = "";
     public string DrawingType { get; set; } = "";
+    public bool Setsquare { get; set; }
+    public bool Compass { get; set; }
+    public bool GridSnap { get; set; }
+    public bool RotSnap { get; set; }
+    public bool Fullscreen { get; set; }
     public bool SidebarVisible { get; set; }
     public double Zoom { get; set; } = 1.0;
     public int Page { get; set; } = 1;
@@ -27,6 +37,8 @@ public sealed class XournalState
     public string XoppFilename { get; set; } = "";
     public string SavedPath { get; set; } = "";
     public bool BridgeResponded { get; set; }
+
+    public bool IsAnyRulerActive => Setsquare || Compass;
 }
 
 public sealed class XournalBridgeService
