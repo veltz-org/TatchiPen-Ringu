@@ -17,6 +17,9 @@ namespace TatchiPenRingu.UI;
 public partial class MainWindow : Window
 {
     private const string PaletteDragFormat = "TatchiPenRingu.PaletteAction";
+    private const string SlotDragFormat = "TatchiPenRingu.RingSlot";
+
+    private sealed record SlotDragPayload(int MainIdx, int SubIdx, int NestedIdx);
 
     private sealed record PaletteActionEntry(
         string Category,
@@ -41,6 +44,8 @@ public partial class MainWindow : Window
 
     private List<RingMainItem> _workingLayout;
     private HwndSource? _hwndSource;
+    private IntPtr _hIconSmall;
+    private IntPtr _hIconBig;
     private bool _suppressUiEvents = true;
     private bool _allowRealClose;
     private bool _capturingSelShortcut;
@@ -122,8 +127,44 @@ public partial class MainWindow : Window
             var bmp = DynamicIconRenderer.RenderWpfBitmapSource(_settings.WheelAccentColorHex, isLight, 128);
             Icon = bmp;
             HeaderAppIcon.Source = bmp;
+
+            // Also update native Win32 WM_SETICON (ICON_SMALL + ICON_BIG) so the Windows 11 Taskbar & Alt+Tab icons
+            // live-recolor immediately whenever the accent color or Light/Dark mode changes (with strict DestroyIcon cleanup)!
+            var hwnd = new WindowInteropHelper(this).Handle;
+            if (hwnd != IntPtr.Zero)
+            {
+                IntPtr newSmall = IntPtr.Zero;
+                IntPtr newBig = IntPtr.Zero;
+                try
+                {
+                    using (var bmpSm = DynamicIconRenderer.RenderGdiBitmap(_settings.WheelAccentColorHex, isLight, 32))
+                        newSmall = bmpSm.GetHicon();
+                    using (var bmpLg = DynamicIconRenderer.RenderGdiBitmap(_settings.WheelAccentColorHex, isLight, 128))
+                        newBig = bmpLg.GetHicon();
+
+                    Win32.SendMessage(hwnd, Win32.WM_SETICON, new IntPtr(Win32.ICON_SMALL), newSmall);
+                    Win32.SendMessage(hwnd, Win32.WM_SETICON, new IntPtr(Win32.ICON_BIG), newBig);
+
+                    if (_hIconSmall != IntPtr.Zero) Win32.DestroyIcon(_hIconSmall);
+                    if (_hIconBig != IntPtr.Zero) Win32.DestroyIcon(_hIconBig);
+                    _hIconSmall = newSmall;
+                    _hIconBig = newBig;
+                }
+                catch
+                {
+                    if (newSmall != IntPtr.Zero && newSmall != _hIconSmall) Win32.DestroyIcon(newSmall);
+                    if (newBig != IntPtr.Zero && newBig != _hIconBig) Win32.DestroyIcon(newBig);
+                }
+            }
         }
         catch { }
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        if (_hIconSmall != IntPtr.Zero) { Win32.DestroyIcon(_hIconSmall); _hIconSmall = IntPtr.Zero; }
+        if (_hIconBig != IntPtr.Zero) { Win32.DestroyIcon(_hIconBig); _hIconBig = IntPtr.Zero; }
+        base.OnClosed(e);
     }
 
     /// <summary>
@@ -1320,8 +1361,8 @@ public partial class MainWindow : Window
             new("Rulers & Shapes", "Arrow", "arrow", RingActionKind.XournalCommand, "draw_arrow", ActiveMatchDrawingType: "arrow"),
             new("Rulers & Shapes", "Double Arrow", "double_arrow", RingActionKind.XournalCommand, "draw_double_arrow", ActiveMatchDrawingType: "doubleArrow"),
             new("Rulers & Shapes", "Spline Curve", "spline", RingActionKind.XournalCommand, "draw_spline", ActiveMatchDrawingType: "spline"),
-            new("Rulers & Shapes", "Coordinate Axes", "coords", RingActionKind.XournalCommand, "draw_coords", ActiveMatchDrawingType: "coordinateSystem"),
-            new("Rulers & Shapes", "Auto Shape Rec", "shape_rec", RingActionKind.XournalCommand, "draw_shape_rec", ActiveMatchDrawingType: "shapeRecognizer"),
+            new("Rulers & Shapes", "Coordinate Axes", "coords", RingActionKind.XournalCommand, "draw_coords", ActiveMatchDrawingType: "drawCoordinateSystem"),
+            new("Rulers & Shapes", "Auto Shape Rec", "shape_rec", RingActionKind.XournalCommand, "draw_shape_rec", ActiveMatchDrawingType: "strokeRecognizer"),
             new("Rulers & Shapes", "Grid Snap", "grid_snap", RingActionKind.XournalCommand, "toggle_grid_snap", KeepOpen: true, ActiveMatchToggle: "grid_snap"),
             new("Rulers & Shapes", "Rotation Snap", "rot_snap", RingActionKind.XournalCommand, "toggle_rot_snap", KeepOpen: true, ActiveMatchToggle: "rot_snap"),
 
@@ -1604,14 +1645,15 @@ public partial class MainWindow : Window
             AttachDropTarget(elem, capMain, -1, -1);
         }
 
-        // Visual Level-1 Sub-Menu Expansion right inside the preview for the selected main slice!
+        // Visual Level-1 Sub-Menu Expansion right inside the preview for the selected main slice (+ drop slot to append!)
         var selectedMain = _workingLayout[_selMainIndex];
         double parentDeg = -90.0 + _selMainIndex * sliceDeg;
 
-        if (selectedMain.SubItems.Count > 0)
+        int l1CountWithAdd = selectedMain.SubItems.Count + (selectedMain.SubItems.Count < 10 ? 1 : 0);
+        if (l1CountWithAdd > 0)
         {
             var l1Slots = RingGeometry.GetConcentricSubArcs(
-                cx, cy, parentDeg, selectedMain.SubItems.Count, depth: 1,
+                cx, cy, parentDeg, l1CountWithAdd, depth: 1,
                 8, 8, canvas.Width - 16, canvas.Height - 16, scale: s * 0.78, allowInnerFold: false);
 
             for (int j = 0; j < selectedMain.SubItems.Count && j < l1Slots.Count; j++)
@@ -1624,6 +1666,35 @@ public partial class MainWindow : Window
                 var badge = DrawPreviewSubBubble(canvas, slot.AnchorX, slot.AnchorY, 31.0 * s, sub, useReal, pal, surfCol, borderCol, actCol, actTxtCol, txtCol, isSel, isOpenParent,
                     () => SelectEditorNode(_selMainIndex, capSub, -1));
                 AttachDropTarget(badge, _selMainIndex, capSub, -1);
+            }
+
+            // Crisp "+" drop-to-append bubble so users can drag any action straight from the palette onto "+" to add a new sub-item!
+            if (selectedMain.SubItems.Count < 10 && selectedMain.SubItems.Count < l1Slots.Count)
+            {
+                var addSlot = l1Slots[selectedMain.SubItems.Count];
+                double addSz = 26.0 * s;
+                var addBtn = new Border
+                {
+                    Width = addSz, Height = addSz, CornerRadius = new CornerRadius(addSz / 2.0),
+                    Background = new SolidColorBrush(Color.FromArgb(140, surfCol.R, surfCol.G, surfCol.B)),
+                    BorderBrush = new SolidColorBrush(actCol),
+                    BorderThickness = new Thickness(1.3),
+                    Cursor = Cursors.Hand,
+                    AllowDrop = true,
+                    ToolTip = "Click or drag & drop any action here to append a new sub-item",
+                    Child = new TextBlock
+                    {
+                        Text = "+", Foreground = new SolidColorBrush(actCol),
+                        FontSize = 13, FontWeight = FontWeights.Bold,
+                        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                        Margin = new Thickness(0, -1, 0, 0)
+                    }
+                };
+                addBtn.MouseLeftButtonDown += (_, ev) => { AddChildToSelected_Click(addBtn, new RoutedEventArgs()); ev.Handled = true; };
+                AttachAppendDropTarget(addBtn, _selMainIndex, -1);
+                Canvas.SetLeft(addBtn, addSlot.AnchorX - addSz / 2.0);
+                Canvas.SetTop(addBtn, addSlot.AnchorY - addSz / 2.0);
+                canvas.Children.Add(addBtn);
             }
 
             // Visual Level-2 Nested Sub-Menu Expansion when a Level-1 group is clicked!
@@ -1730,9 +1801,54 @@ public partial class MainWindow : Window
 
     private void AttachDropTarget(FrameworkElement elem, int mainIdx, int subIdx, int nestedIdx)
     {
+        Point slotDragStart = default;
+        bool slotDragArmed = false;
+
+        elem.PreviewMouseLeftButtonDown += (_, ev) =>
+        {
+            slotDragStart = ev.GetPosition(null);
+            slotDragArmed = true;
+        };
+        elem.PreviewMouseMove += (_, ev) =>
+        {
+            if (slotDragArmed && ev.LeftButton == MouseButtonState.Pressed)
+            {
+                var cur = ev.GetPosition(null);
+                if (Math.Abs(cur.X - slotDragStart.X) > 7 || Math.Abs(cur.Y - slotDragStart.Y) > 7)
+                {
+                    slotDragArmed = false;
+                    DragDrop.DoDragDrop(elem, new DataObject(SlotDragFormat, new SlotDragPayload(mainIdx, subIdx, nestedIdx)), DragDropEffects.Move);
+                }
+            }
+        };
+        elem.PreviewMouseLeftButtonUp += (_, _) => slotDragArmed = false;
+
+        Brush? prevBorder = null;
+        elem.DragEnter += (_, ev) =>
+        {
+            if (ev.Data.GetDataPresent(PaletteDragFormat) || ev.Data.GetDataPresent(SlotDragFormat))
+            {
+                if (elem is Border b) { prevBorder = b.BorderBrush; b.BorderBrush = Brushes.White; }
+                else if (elem is Shape sh) { prevBorder = sh.Stroke; sh.Stroke = Brushes.White; }
+            }
+        };
+        elem.DragLeave += (_, _) =>
+        {
+            if (prevBorder is not null)
+            {
+                if (elem is Border b) b.BorderBrush = prevBorder;
+                else if (elem is Shape sh) sh.Stroke = prevBorder;
+                prevBorder = null;
+            }
+        };
         elem.DragOver += (_, ev) =>
         {
-            ev.Effects = ev.Data.GetDataPresent(PaletteDragFormat) ? DragDropEffects.Copy : DragDropEffects.None;
+            if (ev.Data.GetDataPresent(PaletteDragFormat))
+                ev.Effects = DragDropEffects.Copy;
+            else if (ev.Data.GetDataPresent(SlotDragFormat))
+                ev.Effects = DragDropEffects.Move;
+            else
+                ev.Effects = DragDropEffects.None;
             ev.Handled = true;
         };
         elem.Drop += (_, ev) =>
@@ -1742,7 +1858,79 @@ public partial class MainWindow : Window
                 ApplyPaletteEntryToTarget(entry, mainIdx, subIdx, nestedIdx);
                 ev.Handled = true;
             }
+            else if (ev.Data.GetData(SlotDragFormat) is SlotDragPayload src)
+            {
+                SwapOrReorderSlots(src, new SlotDragPayload(mainIdx, subIdx, nestedIdx));
+                ev.Handled = true;
+            }
         };
+    }
+
+    private void AttachAppendDropTarget(Border addBtn, int mainIdx, int parentSubIdx)
+    {
+        addBtn.DragOver += (_, ev) =>
+        {
+            ev.Effects = ev.Data.GetDataPresent(PaletteDragFormat) ? DragDropEffects.Copy : DragDropEffects.None;
+            ev.Handled = true;
+        };
+        addBtn.Drop += (_, ev) =>
+        {
+            if (ev.Data.GetData(PaletteDragFormat) is PaletteActionEntry entry && mainIdx >= 0 && mainIdx < _workingLayout.Count)
+            {
+                var main = _workingLayout[mainIdx];
+                if (parentSubIdx < 0)
+                {
+                    main.SubItems.Add(new RingSubItem { Id = "sub_" + Guid.NewGuid().ToString("N")[..6], Label = entry.Label });
+                    ApplyPaletteEntryToTarget(entry, mainIdx, main.SubItems.Count - 1, -1);
+                }
+                else if (parentSubIdx < main.SubItems.Count)
+                {
+                    var sub = main.SubItems[parentSubIdx];
+                    sub.SubItems.Add(new RingSubItem { Id = "nsub_" + Guid.NewGuid().ToString("N")[..6], Label = entry.Label });
+                    ApplyPaletteEntryToTarget(entry, mainIdx, parentSubIdx, sub.SubItems.Count - 1);
+                }
+                ev.Handled = true;
+            }
+        };
+    }
+
+    private void SwapOrReorderSlots(SlotDragPayload src, SlotDragPayload dst)
+    {
+        if (src == dst) return;
+        // Main-to-Main swap/reorder
+        if (src.SubIdx < 0 && dst.SubIdx < 0 &&
+            src.MainIdx >= 0 && src.MainIdx < _workingLayout.Count &&
+            dst.MainIdx >= 0 && dst.MainIdx < _workingLayout.Count)
+        {
+            (_workingLayout[src.MainIdx], _workingLayout[dst.MainIdx]) = (_workingLayout[dst.MainIdx], _workingLayout[src.MainIdx]);
+            SelectEditorNode(dst.MainIdx, -1, -1);
+            EditorStatusText.Text = $"Swapped '{_workingLayout[dst.MainIdx].Label}' and '{_workingLayout[src.MainIdx].Label}' — click Save & Apply to apply.";
+        }
+        // Level-1 sibling swap/reorder
+        else if (src.MainIdx == dst.MainIdx && src.SubIdx >= 0 && dst.SubIdx >= 0 && src.NestedIdx < 0 && dst.NestedIdx < 0 &&
+                 src.MainIdx >= 0 && src.MainIdx < _workingLayout.Count)
+        {
+            var subs = _workingLayout[src.MainIdx].SubItems;
+            if (src.SubIdx < subs.Count && dst.SubIdx < subs.Count)
+            {
+                (subs[src.SubIdx], subs[dst.SubIdx]) = (subs[dst.SubIdx], subs[src.SubIdx]);
+                SelectEditorNode(dst.MainIdx, dst.SubIdx, -1);
+                EditorStatusText.Text = $"Reordered sub-item '{subs[dst.SubIdx].Label}' — click Save & Apply to apply.";
+            }
+        }
+        // Level-2 sibling swap/reorder
+        else if (src.MainIdx == dst.MainIdx && src.SubIdx == dst.SubIdx && src.NestedIdx >= 0 && dst.NestedIdx >= 0 &&
+                 src.MainIdx >= 0 && src.MainIdx < _workingLayout.Count &&
+                 src.SubIdx >= 0 && src.SubIdx < _workingLayout[src.MainIdx].SubItems.Count)
+        {
+            var nested = _workingLayout[src.MainIdx].SubItems[src.SubIdx].SubItems;
+            if (src.NestedIdx < nested.Count && dst.NestedIdx < nested.Count)
+            {
+                (nested[src.NestedIdx], nested[dst.NestedIdx]) = (nested[dst.NestedIdx], nested[src.NestedIdx]);
+                SelectEditorNode(dst.MainIdx, dst.SubIdx, dst.NestedIdx);
+                EditorStatusText.Text = $"Reordered nested item '{nested[dst.NestedIdx].Label}' — click Save & Apply to apply.";
+            }
+        }
     }
 
     private void ApplyPaletteEntryToTarget(PaletteActionEntry entry, int mainIdx, int subIdx, int nestedIdx)

@@ -494,8 +494,8 @@ public static class DefaultRingLayout
                         new RingSubItem { Id = "rl_arrow", Label = "Arrow", IconKey = "arrow", AccentHex = "#F59E0B", ActiveMatchDrawingType = "arrow", Action = new RingAction { Command = "draw_arrow" } },
                         new RingSubItem { Id = "rl_darrow", Label = "Double Arrow", IconKey = "double_arrow", AccentHex = "#F59E0B", ActiveMatchDrawingType = "doubleArrow", Action = new RingAction { Command = "draw_double_arrow" } },
                         new RingSubItem { Id = "rl_spline", Label = "Spline Curve", IconKey = "spline", AccentHex = "#F59E0B", ActiveMatchDrawingType = "spline", Action = new RingAction { Command = "draw_spline" } },
-                        new RingSubItem { Id = "rl_coord", Label = "Coordinate Axes", IconKey = "coords", AccentHex = "#F59E0B", ActiveMatchDrawingType = "coordinateSystem", Action = new RingAction { Command = "draw_coords" } },
-                        new RingSubItem { Id = "rl_rec", Label = "Auto Shape Rec", IconKey = "shape_rec", AccentHex = "#F59E0B", ActiveMatchDrawingType = "shapeRecognizer", Action = new RingAction { Command = "draw_shape_rec" } }
+                        new RingSubItem { Id = "rl_coord", Label = "Coordinate Axes", IconKey = "coords", AccentHex = "#F59E0B", ActiveMatchDrawingType = "drawCoordinateSystem", Action = new RingAction { Command = "draw_coords" } },
+                        new RingSubItem { Id = "rl_rec", Label = "Auto Shape Rec", IconKey = "shape_rec", AccentHex = "#F59E0B", ActiveMatchDrawingType = "strokeRecognizer", Action = new RingAction { Command = "draw_shape_rec" } }
                     ]
                 },
                 new RingSubItem

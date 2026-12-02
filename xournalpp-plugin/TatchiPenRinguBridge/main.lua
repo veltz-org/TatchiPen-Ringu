@@ -93,7 +93,12 @@ local function readActiveState()
     if active["type"] then state.tool = tostring(active["type"]) end
     if type(active["color"]) == "number" then state.color = math.floor(active["color"]) end
     if active["drawingType"] then state.drawingType = tostring(active["drawingType"]) end
-    if type(active["filled"]) == "boolean" then state.fillActive = active["filled"] end
+    if type(active["filled"]) == "boolean" then
+      state.fillActive = active["filled"]
+    elseif type(active["fillOpacity"]) == "number" and active["fillOpacity"] >= 0 then
+      -- Xournal++ 1.3.8 getToolInfo("active") exposes fillOpacity; action state below overrides authoritatively
+      state.fillActive = active["fillOpacity"] > 0
+    end
   end
 
   local okPen, pen = pcall(app.getToolInfo, "pen")
@@ -492,8 +497,9 @@ local function dispatch(cmd, arg1, arg2)
     return true
   elseif cmd == "silent_save" then
     -- 100% Silent, Zero-Dialog Auto-Save for Gemini AI Helper Pipeline:
-    -- 1) If the document already has a .xopp path, save it silently in place (no Save As dialog!).
-    -- 2) If untitled (or if targetDir provided for fallback PDF export), export full-background PDF silently via app.export!
+    -- 1) If the document already has a .xopp path, save it silently in place (no Save As dialog!) and let
+    --    GeminiHelperService Step 2 convert it cleanly via official CLI `xournalpp --create-pdf` (zero file race!).
+    -- 2) If untitled (no .xopp path yet), silently export full-background PDF via app.export so zero dialogs pop up.
     local targetDir = (arg1 and arg1 ~= "") and arg1 or ""
     local fallbackStem = (arg2 and arg2 ~= "") and arg2 or ("Note_" .. os.date("%Y-%m-%d_%H-%M-%S"))
     local xoppName = ""
@@ -505,24 +511,44 @@ local function dispatch(cmd, arg1, arg2)
     if xoppName ~= "" then
       pcall(app.activateAction, "save")
       LAST_SAVED_PATH = xoppName
+      return true
     end
 
     if targetDir ~= "" and type(app.export) == "function" then
-      local stem = extractStem(xoppName)
-      if stem == "" then stem = fallbackStem end
       local sep = (targetDir:sub(-1) == "\\" or targetDir:sub(-1) == "/") and "" or "\\"
-      local outPdf = targetDir .. sep .. stem .. ".pdf"
+      local outPdf = targetDir .. sep .. fallbackStem .. ".pdf"
       local okExp, expErr = pcall(app.export, { outputFile = outPdf, background = "all" })
       if okExp then
         LAST_SAVED_PATH = outPdf
         return true
       else
-        if xoppName ~= "" then return true end
         return false, tostring(expErr)
       end
     end
 
-    return xoppName ~= ""
+    return false, "untitled document and no export folder"
+  elseif cmd == "export_pdf_silent" then
+    -- Fallback silent full-background PDF export into targetDir\stem.pdf if CLI export is unavailable
+    local targetDir = (arg1 and arg1 ~= "") and arg1 or ""
+    local fallbackStem = (arg2 and arg2 ~= "") and arg2 or ("Note_" .. os.date("%Y-%m-%d_%H-%M-%S"))
+    if targetDir == "" or type(app.export) ~= "function" then
+      return false, "missing export folder or app.export"
+    end
+    local xoppName = ""
+    local okDoc, doc = pcall(app.getDocumentStructure)
+    if okDoc and type(doc) == "table" and type(doc["xoppFilename"]) == "string" then
+      xoppName = doc["xoppFilename"]
+    end
+    local stem = extractStem(xoppName)
+    if stem == "" then stem = fallbackStem end
+    local sep = (targetDir:sub(-1) == "\\" or targetDir:sub(-1) == "/") and "" or "\\"
+    local outPdf = targetDir .. sep .. stem .. ".pdf"
+    local okExp, expErr = pcall(app.export, { outputFile = outPdf, background = "all" })
+    if okExp then
+      LAST_SAVED_PATH = outPdf
+      return true
+    end
+    return false, tostring(expErr)
   elseif cmd == "export_pdf" then
     app.activateAction("export-as-pdf")
     return true

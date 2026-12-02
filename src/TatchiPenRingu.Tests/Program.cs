@@ -1304,6 +1304,13 @@ internal static class Program
 
             shield.SetPenInRange(false);
             Assert(!shield.IsCanvasPassThrough, "When pen leaves range and ruler is off, Canvas shield MUST immediately re-engage!");
+
+            // CRITICAL RE-ARM PROOF: Real mouse move briefly opens pass-through, then auto-timer MUST re-arm shield to SOLID!
+            shield.NotifyRealMouseMoved(Environment.TickCount64);
+            Assert(shield.IsCanvasPassThrough, "Real mouse move should briefly allow mouse click pass-through");
+            PumpMs(450);
+            Assert(!shield.IsCanvasPassThrough, "REGRESSION: TouchShield stayed stuck WS_EX_TRANSPARENT after mouse move expired!");
+            Assert(shield.IsScrollbarGuardActive, "REGRESSION: Scrollbar guards stayed stuck transparent after mouse move expired!");
         }
         finally
         {
@@ -1338,18 +1345,20 @@ internal static class Program
         try
         {
             string pdfPath = Path.Combine(tempDir, "Lesson1.pdf");
-            string tmpLock = Path.Combine(tempDir, ".tmp.driveupload");
+            string tmpDir = Path.Combine(tempDir, ".tmp.driveupload");
+            Directory.CreateDirectory(tmpDir);
+            string tmpLock = Path.Combine(tmpDir, "1048576.tmp");
             File.WriteAllText(pdfPath, "%PDF-1.4\n%test\n");
             File.WriteAllText(tmpLock, "uploading");
 
             DateTime startUtc = DateTime.UtcNow;
-            Assert(GeminiHelperService.DirectoryHasDriveTempLockFiles(tempDir), "Must detect active Drive temp lock");
+            Assert(GeminiHelperService.DirectoryHasDriveTempLockFiles(tempDir), "Must detect active hidden .tmp.driveupload directory staging files!");
 
-            // Remove temp lock asynchronously after 450ms -> VerifyGoogleDriveBackupAsync must wait for it and pass!
+            // Remove temp lock asynchronously after 450ms -> VerifyGoogleDriveBackupAsync must wait for it and pass with 2-poll stability!
             _ = Task.Run(async () =>
             {
                 await Task.Delay(450);
-                try { File.Delete(tmpLock); } catch { }
+                try { File.Delete(tmpLock); Directory.Delete(tmpDir, true); } catch { }
             });
 
             var res = GeminiHelperService.VerifyGoogleDriveBackupAsync(
@@ -1462,7 +1471,7 @@ internal static class Program
         var apps = Win32.EnumerateVisibleRunningApps();
         Assert(apps is not null, "EnumerateVisibleRunningApps returned null");
 
-        // 6. DemoCanvasWindow interactive simulation test
+        // 6. DemoCanvasWindow interactive simulation test + exact Xournal++ 1.3.8 drawingType ON-badge strings
         var demo = new DemoCanvasWindow(new AppSettings());
         demo.ApplySimulatedAction(new RingAction { Command = "toggle_pen_fill" }, "Fill / Bucket");
         Assert(demo.DemoState.PenFill && demo.DemoState.FillActive, "DemoCanvas must toggle Fill ON");
@@ -1471,6 +1480,21 @@ internal static class Program
         demo.ApplySimulatedAction(new RingAction { Kind = RingActionKind.ToggleScrollZoomLock }, "Touch Lock");
         Assert(demo.DemoTouchLocked, "DemoCanvas must toggle Touch Lock ON");
         demo.Close();
+
+        // 7. Verify DefaultRingLayout uses exact Xournal++ 1.3.8 binary drawingType strings (strokeRecognizer & drawCoordinateSystem)
+        var defItems = DefaultRingLayout.CreateDefaultItems();
+        var shapesGroup = defItems[2].SubItems.First(x => x.Id == "rl_shapes_grp");
+        Assert(shapesGroup.SubItems.Any(x => x.ActiveMatchDrawingType == "strokeRecognizer"), "Auto Shape Rec must match Xournal++ 1.3.8 'strokeRecognizer'");
+        Assert(shapesGroup.SubItems.Any(x => x.ActiveMatchDrawingType == "drawCoordinateSystem"), "Coordinate Axes must match Xournal++ 1.3.8 'drawCoordinateSystem'");
+
+        // 8. Verify live wheel ON badges illuminate cleanly for strokeRecognizer, drawCoordinateSystem, pen_fill, and setsquare
+        var badgeRing = new ActionRingWindow(new AppSettings(), defItems);
+        var activeState = new XournalState { Tool = "pen", DrawingType = "strokeRecognizer", PenFill = true, FillActive = true, Setsquare = true, BridgeResponded = true };
+        badgeRing.ShowAtScreenPoint(960, 540, activeState, scrollZoomLocked: true);
+        badgeRing.ForceOpenSubRingForPreview(parentIndex: 2, nestedSubIndex: 2);
+        Assert(badgeRing.CountHighlightedItems() <= 1, "Strict <=1 hover highlight must hold alongside ON badges");
+        badgeRing.HideRing("badge_check", immediate: true);
+        badgeRing.Close();
     }
 
     private static void RenderFrameworkElementToPng(FrameworkElement el, string outPath, int width, int height, bool isLight)

@@ -44,6 +44,10 @@ public sealed class InputHookService : IDisposable
     private int _lastHidScreenX;
     private int _lastHidScreenY;
     private long _lastHidScreenPosMs;
+    private bool _hasLastNativePenPos;
+    private int _lastNativePenX;
+    private int _lastNativePenY;
+    private long _lastNativePenMs;
     private long _lastOrientationCalMs;
 
     public event Action<int, int, IntPtr, string>? RingTriggerRequested;
@@ -54,6 +58,7 @@ public sealed class InputHookService : IDisposable
     public event Action<bool>? PenInRangeChanged;
     public event Action<bool>? RingVisibilityChanged;
     public event Action<long>? RealMouseMovedWhileLocked;
+    public event Action<IntPtr>? XournalToolbarClickedWhileLocked;
 
     public bool IsRingVisible
     {
@@ -311,9 +316,20 @@ public sealed class InputHookService : IDisposable
         }
     }
 
+    public void RecordNativePenScreenPosition(int screenX, int screenY, long nowMs)
+    {
+        _hasLastNativePenPos = true;
+        _lastNativePenX = screenX;
+        _lastNativePenY = screenY;
+        _lastNativePenMs = nowMs;
+    }
+
     private (int X, int Y) ResolveExactPenPoint(in HidPenSnapshot snap)
     {
-        // Always spawn at the exact live PT_PEN / HID stylus tip coordinates from the trigger packet!
+        // Always spawn at live DPI-aware PT_PEN / HID stylus tip coordinates (never stale mouse GetCursorPos!)
+        if (_hasLastNativePenPos && (snap.TimestampMs - _lastNativePenMs) <= 40)
+            return (_lastNativePenX, _lastNativePenY);
+
         if (snap.HasScreenPosition)
             return (snap.ScreenX, snap.ScreenY);
 
@@ -322,8 +338,13 @@ public sealed class InputHookService : IDisposable
 
     private (int X, int Y) ResolveBestPenOrFallbackPoint()
     {
-        // Prefer recent live HID stylus coordinates over stale mouse cursor (GetCursorPos)
-        if (_hasLastHidScreenPos && (Environment.TickCount64 - _lastHidScreenPosMs) <= 1800)
+        long now = Environment.TickCount64;
+        if (_hasLastNativePenPos && (now - _lastNativePenMs) <= 2500 &&
+            (!_hasLastHidScreenPos || _lastNativePenMs >= _lastHidScreenPosMs))
+            return (_lastNativePenX, _lastNativePenY);
+
+        // Prefer recent live HID stylus coordinates over mouse cursor
+        if (_hasLastHidScreenPos && (now - _lastHidScreenPosMs) <= 3000)
             return (_lastHidScreenX, _lastHidScreenY);
 
         Win32.GetCursorPos(out var pt);
@@ -360,7 +381,8 @@ public sealed class InputHookService : IDisposable
             bool isTouch = Win32.IsTouchExtraInfo(hookStruct.dwExtraInfo);
             bool isPen = Win32.IsPenExtraInfo(hookStruct.dwExtraInfo);
 
-            if (!_ringVisible && Win32.IsXournalWindow(Win32.GetForegroundWindow()))
+            IntPtr fg = Win32.GetForegroundWindow();
+            if (!_ringVisible && Win32.IsXournalWindow(fg))
             {
                 bool isWheel = msg is Win32.WM_MOUSEWHEEL or Win32.WM_MOUSEHWHEEL;
                 if (isWheel || (isTouch && msg != Win32.WM_MOUSEMOVE))
@@ -368,10 +390,28 @@ public sealed class InputHookService : IDisposable
                     return (IntPtr)1;
                 }
 
-                // Real physical mouse/touchpad movement lets mouse clicks pass through TouchShieldWindow cleanly
-                if (msg == Win32.WM_MOUSEMOVE && !isTouch && !isPen)
+                // If user clicks inside Xournal++'s top toolbar (e.g. Setsquare / Compass toolbar buttons!)
+                // while Touch Lock is ON, notify ScrollZoomLockService to sync ruler pass-through immediately!
+                if (msg == Win32.WM_LBUTTONUP && !isTouch)
                 {
-                    RealMouseMovedWhileLocked?.Invoke(Environment.TickCount64);
+                    if (Win32.GetWindowRect(fg, out var wr))
+                    {
+                        var (_, _, scaleY) = Win32.GetMonitorMetricsAt(hookStruct.pt.X, hookStruct.pt.Y);
+                        int topStrip = (int)Math.Round(135 * Math.Max(1.0, scaleY));
+                        if (hookStruct.pt.Y >= wr.Top && hookStruct.pt.Y <= wr.Top + topStrip)
+                        {
+                            XournalToolbarClickedWhileLocked?.Invoke(fg);
+                        }
+                    }
+                }
+
+                // Real physical mouse/touchpad movement lets mouse clicks pass through TouchShieldWindow cleanly,
+                // STRICTLY gated so touch-promoted WM_MOUSEMOVE during/right after finger touch NEVER drops Touch Lock!
+                long nowMs = Environment.TickCount64;
+                bool recentFingerTouch = _hidPenMonitor.IsTouchContactActive || (nowMs - _hidPenMonitor.LastTouchEndedMs) < 500;
+                if (msg == Win32.WM_MOUSEMOVE && !isTouch && !isPen && !recentFingerTouch)
+                {
+                    RealMouseMovedWhileLocked?.Invoke(nowMs);
                 }
             }
         }

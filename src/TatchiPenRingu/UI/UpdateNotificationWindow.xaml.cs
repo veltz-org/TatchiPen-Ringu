@@ -59,7 +59,9 @@ public partial class UpdateNotificationWindow : Window
         var accent = ActionRingWindow.ParseHex(_settings.WheelAccentColorHex, Color.FromRgb(0x4C, 0x9A, 0xFF));
         bool brightAccent = AppSettings.IsBrightHex(_settings.WheelAccentColorHex);
 
-        PopupAppIcon.Source = DynamicIconRenderer.RenderWpfBitmapSource(_settings.WheelAccentColorHex, isLight, 64);
+        var bmp = DynamicIconRenderer.RenderWpfBitmapSource(_settings.WheelAccentColorHex, isLight, 64);
+        PopupAppIcon.Source = bmp;
+        try { Icon = bmp; } catch { }
 
         var bg = isLight ? Color.FromRgb(255, 255, 255) : Color.FromRgb(20, 28, 43);
         var border = isLight ? Color.FromRgb(203, 213, 225) : Color.FromRgb(56, 73, 102);

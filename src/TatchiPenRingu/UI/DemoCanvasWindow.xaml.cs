@@ -62,6 +62,7 @@ public partial class DemoCanvasWindow : Window
         bool isLight = _settings.IsEffectiveAppLightTheme();
         var accent = ActionRingWindow.ParseHex(_settings.WheelAccentColorHex, Color.FromRgb(0x4C, 0x9A, 0xFF));
         bool brightAccent = AppSettings.IsBrightHex(_settings.WheelAccentColorHex);
+        try { Icon = DynamicIconRenderer.RenderWpfBitmapSource(_settings.WheelAccentColorHex, isLight, 128); } catch { }
 
         Icon = DynamicIconRenderer.RenderWpfBitmapSource(_settings.WheelAccentColorHex, isLight, 128);
 

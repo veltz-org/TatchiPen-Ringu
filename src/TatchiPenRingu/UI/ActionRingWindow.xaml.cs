@@ -72,6 +72,9 @@ public partial class ActionRingWindow : Window
     private int _pendingSubParentIndex = -1;
     private int _openNestedParentSubIndex = -1;
     private int _pendingNestedParentSubIndex = -1;
+    // Tap-to-Pin state: tapping a Level-1 group pins L1 + L2 open so moving into sub-sub-menus NEVER closes mid-way!
+    private int _pinnedSubParentIndex = -1;
+    private int _pinnedNestedParentSubIndex = -1;
 
     private RingHitTester.HitResult _currentHit = new(RingHitTester.HitKind.None, -1);
     private Point _lastPointer;
@@ -98,8 +101,10 @@ public partial class ActionRingWindow : Window
     public bool IsTooltipPillVisible => TooltipPill.Visibility == Visibility.Visible;
     public string CenterReadoutTitleText => _centerReadoutTitle?.Text ?? "";
     public string CenterReadoutSubText => _centerReadoutSub?.Text ?? "";
+    public bool IsNestedSubPinned => _pinnedNestedParentSubIndex >= 0 && _pinnedNestedParentSubIndex == _openNestedParentSubIndex;
     public event Action<RingAction, string>? ActionSelected;
     public event Action<string>? RingDismissed;
+    public event Action<int, int, long>? NativePenPointerObserved;
 
     private bool UsesSegmentedWedges =>
         _activeStyle is WheelVisualStyle.SegmentedArc or WheelVisualStyle.IconSignature;
@@ -199,11 +204,13 @@ public partial class ActionRingWindow : Window
         // Forgiving hover-exit grace timers so moving Main -> Sub -> Sub-Sub never collapses mid-drag!
         _subCollapseGraceTimer = new DispatcherTimer(DispatcherPriority.Normal, Dispatcher)
         {
-            Interval = TimeSpan.FromMilliseconds(190)
+            Interval = TimeSpan.FromMilliseconds(240)
         };
         _subCollapseGraceTimer.Tick += (_, _) =>
         {
             _subCollapseGraceTimer.Stop();
+            if (_pinnedSubParentIndex >= 0 && _pinnedSubParentIndex == _openSubParentIndex)
+                return;
             if (_isOpen && !_isClosingAnimation && _openSubParentIndex >= 0 &&
                 _currentHit.Kind == RingHitTester.HitKind.None && !IsInsideSubCorridor(_lastPointer))
             {
@@ -213,11 +220,13 @@ public partial class ActionRingWindow : Window
 
         _nestedCollapseGraceTimer = new DispatcherTimer(DispatcherPriority.Normal, Dispatcher)
         {
-            Interval = TimeSpan.FromMilliseconds(210)
+            Interval = TimeSpan.FromMilliseconds(280)
         };
         _nestedCollapseGraceTimer.Tick += (_, _) =>
         {
             _nestedCollapseGraceTimer.Stop();
+            if (_pinnedNestedParentSubIndex >= 0 && _pinnedNestedParentSubIndex == _openNestedParentSubIndex)
+                return;
             if (_isOpen && !_isClosingAnimation && _openNestedParentSubIndex >= 0)
             {
                 bool onNested = _currentHit.Kind == RingHitTester.HitKind.NestedSubBubble;
@@ -345,7 +354,9 @@ public partial class ActionRingWindow : Window
 
             if (Win32.GetPointerInfo(pointerId, out var pInfo))
             {
-                _lastNativePenPointerMs = Environment.TickCount64;
+                long nowMs = Environment.TickCount64;
+                _lastNativePenPointerMs = nowMs;
+                NativePenPointerObserved?.Invoke(pInfo.ptPixelLocation.X, pInfo.ptPixelLocation.Y, nowMs);
                 var pt = ScreenPxToLocalDip(pInfo.ptPixelLocation.X, pInfo.ptPixelLocation.Y);
                 switch (msg)
                 {
@@ -429,6 +440,8 @@ public partial class ActionRingWindow : Window
         _pendingSubParentIndex = -1;
         _openNestedParentSubIndex = -1;
         _pendingNestedParentSubIndex = -1;
+        _pinnedSubParentIndex = -1;
+        _pinnedNestedParentSubIndex = -1;
         _currentHit = new(RingHitTester.HitKind.None, -1);
         _penTipDownOnOverlay = false;
 
@@ -488,6 +501,12 @@ public partial class ActionRingWindow : Window
 
         if (!IsVisible) Show();
         Topmost = true;
+        if (Hwnd != IntPtr.Zero)
+        {
+            // Guarantee ActionRingWindow ALWAYS sits above TouchShieldWindow in Topmost Z-order!
+            Win32.SetWindowPos(Hwnd, Win32.HWND_TOPMOST, 0, 0, 0, 0,
+                Win32.SWP_NOMOVE | Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE | Win32.SWP_SHOWWINDOW);
+        }
         if (!_settings.ReducedMotion || UsesFloatingBubblesMotion) StartRenderLoop();
     }
 
@@ -524,6 +543,8 @@ public partial class ActionRingWindow : Window
         _pendingSubParentIndex = -1;
         _openNestedParentSubIndex = -1;
         _pendingNestedParentSubIndex = -1;
+        _pinnedSubParentIndex = -1;
+        _pinnedNestedParentSubIndex = -1;
         _currentHit = new(RingHitTester.HitKind.None, -1);
         _penTipDownOnOverlay = false;
         StopRenderLoop();
@@ -1944,9 +1965,25 @@ public partial class ActionRingWindow : Window
             var node = _subNodes[finalHit.Index];
             if (node.Item.HasNestedSubItems)
             {
-                // Tapping a Level-1 group item (e.g. Pen Colors, Shapes, Paper Style) opens its Level-2 sub-menu instead of closing!
+                // Tap-to-Pin: tapping a Level-1 group (e.g. Pen Colors, Pen Size, Line Style, Shapes, Paper Style)
+                // pins BOTH L1 and L2 open so navigating into the sub-sub-menu NEVER collapses or switches mid-way!
+                // Tapping the same pinned group again unpins it.
                 node.ScaleSpring.Velocity = -3.2;
-                OpenNestedSubRing(finalHit.Index);
+                if (_pinnedNestedParentSubIndex == finalHit.Index && _openNestedParentSubIndex == finalHit.Index)
+                {
+                    _pinnedNestedParentSubIndex = -1;
+                    _pinnedSubParentIndex = -1;
+                    ShowSingleHoverLabel(node.Item.Label, "Unpinned", node.Item.SwatchHex ?? _palette.ActiveHighlightHex);
+                }
+                else
+                {
+                    _pinnedSubParentIndex = _openSubParentIndex;
+                    _pinnedNestedParentSubIndex = finalHit.Index;
+                    _subCollapseGraceTimer.Stop();
+                    _nestedCollapseGraceTimer.Stop();
+                    OpenNestedSubRing(finalHit.Index);
+                    ShowSingleHoverLabel(node.Item.Label, "Pinned • Tap item", node.Item.SwatchHex ?? _palette.ActiveHighlightHex);
+                }
                 if (!_settings.ReducedMotion) StartRenderLoop();
                 return;
             }
@@ -2120,14 +2157,20 @@ public partial class ActionRingWindow : Window
 
             if (n.Item.SubItems.Count > 0)
             {
-                if (_openSubParentIndex != curr.Index)
+                // If another Level-1/Level-2 branch is tap-pinned, do NOT auto-switch on brief hover brushes!
+                if (_pinnedSubParentIndex >= 0 && _pinnedSubParentIndex != curr.Index)
+                {
+                    _pendingSubParentIndex = -1;
+                    _subRingHoverTimer.Stop();
+                }
+                else if (_openSubParentIndex != curr.Index)
                 {
                     _pendingSubParentIndex = curr.Index;
                     _subRingHoverTimer.Stop();
                     _subRingHoverTimer.Start();
                 }
             }
-            else
+            else if (_pinnedSubParentIndex < 0)
             {
                 _pendingSubParentIndex = -1;
                 _subRingHoverTimer.Stop();
@@ -2141,17 +2184,28 @@ public partial class ActionRingWindow : Window
                 ? _mainNodes[_openSubParentIndex].Item.Label
                 : "";
             string accentHex = sn.Item.SwatchHex ?? _palette.ActiveHighlightHex;
+            bool isPinnedGroup = _pinnedNestedParentSubIndex == curr.Index && _openNestedParentSubIndex == curr.Index;
             string subHint = sn.Item.HasNestedSubItems
-                ? $"{parentTitle} › {sn.Item.SubItems.Count}"
+                ? (isPinnedGroup ? "Pinned • Tap item" : $"{parentTitle} › Tap to pin")
                 : (sn.Item.Action.KeepWheelOpen ? "Tap repeatedly" : parentTitle);
 
             ShowSingleHoverLabel(sn.Item.Label, subHint, accentHex);
 
-            if (sn.Item.HasNestedSubItems)
+            if (_pinnedNestedParentSubIndex >= 0 && _pinnedNestedParentSubIndex == _openNestedParentSubIndex && _pinnedNestedParentSubIndex != curr.Index)
+            {
+                // Respect pinned Level-2 branch: hovering a sibling will NOT yank the pinned sub-sub-menu away!
+                _pendingNestedParentSubIndex = -1;
+                _nestedSubHoverTimer.Stop();
+                _nestedCollapseGraceTimer.Stop();
+            }
+            else if (sn.Item.HasNestedSubItems)
             {
                 _nestedCollapseGraceTimer.Stop();
                 if (_openNestedParentSubIndex != curr.Index)
                 {
+                    // Use longer switch dwell (210ms) when a different Level-2 menu is already open so grazing a neighbor never switches mid-move!
+                    int baseHover = Math.Clamp(_settings.SubRingHoverDelayMs, 40, 220);
+                    _nestedSubHoverTimer.Interval = TimeSpan.FromMilliseconds(_openNestedParentSubIndex >= 0 ? 210 : Math.Max(45, baseHover - 10));
                     _pendingNestedParentSubIndex = curr.Index;
                     _nestedSubHoverTimer.Stop();
                     _nestedSubHoverTimer.Start();
@@ -2458,7 +2512,7 @@ public partial class ActionRingWindow : Window
         }
 
         if (!string.IsNullOrEmpty(sub.ActiveMatchDrawingType))
-            return string.Equals(_xournalState.DrawingType, sub.ActiveMatchDrawingType, StringComparison.OrdinalIgnoreCase);
+            return MatchesDrawingType(_xournalState.DrawingType, sub.ActiveMatchDrawingType);
 
         if (!string.IsNullOrEmpty(sub.ActiveMatchLineStyle))
             return string.Equals(_xournalState.PenLineStyle, sub.ActiveMatchLineStyle, StringComparison.OrdinalIgnoreCase);
@@ -2488,6 +2542,22 @@ public partial class ActionRingWindow : Window
         if (!string.IsNullOrEmpty(sub.ActiveMatchTool))
             return string.Equals(_xournalState.Tool, sub.ActiveMatchTool, StringComparison.OrdinalIgnoreCase);
         return false;
+    }
+
+    private static bool MatchesDrawingType(string actual, string expected)
+    {
+        if (string.IsNullOrWhiteSpace(actual) || string.IsNullOrWhiteSpace(expected)) return false;
+        if (string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase)) return true;
+
+        // Compatibility aliases between Xournal++ 1.3.8 binary strings & saved user layouts
+        static string Norm(string s) => s.Trim().ToLowerInvariant() switch
+        {
+            "shaperecognizer" or "strokerecognizer" or "tool-draw-shape-recognizer" => "strokerecognizer",
+            "coordinatesystem" or "drawcoordinatesystem" or "tool-draw-coordinate-system" => "drawcoordinatesystem",
+            "doublearrow" or "tool-draw-double-arrow" => "doublearrow",
+            _ => s.Trim().ToLowerInvariant()
+        };
+        return Norm(actual) == Norm(expected);
     }
 
     private void ShowFallbackTooltip(string primary, string secondary, string accentHex)

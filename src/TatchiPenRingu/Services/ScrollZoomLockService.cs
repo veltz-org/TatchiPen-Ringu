@@ -25,9 +25,12 @@ public sealed class ScrollZoomLockService : IDisposable
     private readonly AppSettings _settings;
     private readonly InputHookService _inputHook;
     private readonly TouchShieldWindow _touchShield;
+    private readonly XournalBridgeService? _bridge;
     private bool _isLocked;
     private bool _rulerActive;
+    private bool _lastFullscreen;
     private bool _scrollbarOnLeft;
+    private long _lastToolbarSyncMs;
     private IntPtr _activeXournalHwnd;
 
     public bool IsLocked => _isLocked;
@@ -37,15 +40,32 @@ public sealed class ScrollZoomLockService : IDisposable
 
     public event Action<bool>? LockStateChanged;
 
-    public ScrollZoomLockService(AppSettings settings, InputHookService inputHook, Dispatcher dispatcher)
+    public ScrollZoomLockService(AppSettings settings, InputHookService inputHook, Dispatcher dispatcher, XournalBridgeService? bridge = null)
     {
         _settings = settings;
         _inputHook = inputHook;
+        _bridge = bridge;
         _touchShield = new TouchShieldWindow(dispatcher);
 
         _inputHook.PenInRangeChanged += inRange => _touchShield.SetPenInRange(inRange);
         _inputHook.RealMouseMovedWhileLocked += nowMs => _touchShield.NotifyRealMouseMoved(nowMs);
         _inputHook.RingVisibilityChanged += visible => _touchShield.SetRingVisible(visible);
+        _inputHook.XournalToolbarClickedWhileLocked += OnXournalToolbarClickedWhileLocked;
+    }
+
+    private void OnXournalToolbarClickedWhileLocked(IntPtr xHwnd)
+    {
+        if (!_isLocked || _bridge is null) return;
+        long now = Environment.TickCount64;
+        if ((now - _lastToolbarSyncMs) < 350) return;
+        _lastToolbarSyncMs = now;
+
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(110).ConfigureAwait(false);
+            if (_isLocked && Win32.IsXournalWindow(Win32.GetForegroundWindow()))
+                await _bridge.SyncStateAsync(xHwnd).ConfigureAwait(false);
+        });
     }
 
     public Task InitializeAsync()
@@ -64,6 +84,11 @@ public sealed class ScrollZoomLockService : IDisposable
     {
         if (state is null) return;
         SetRulerActive(state.IsAnyRulerActive);
+        if (_lastFullscreen != state.Fullscreen)
+        {
+            _lastFullscreen = state.Fullscreen;
+            if (_isLocked) _touchShield.RefreshBounds();
+        }
     }
 
     public void SetRulerActive(bool rulerActive)
@@ -100,6 +125,8 @@ public sealed class ScrollZoomLockService : IDisposable
                 _activeXournalHwnd = xHwnd;
                 _touchShield.SetRulerActive(_rulerActive);
                 _touchShield.ActivateForWindow(xHwnd, _scrollbarOnLeft);
+                if (_bridge is not null)
+                    _ = Task.Run(() => _bridge.SyncStateAsync(xHwnd));
             }
         }
         else
@@ -126,6 +153,8 @@ public sealed class ScrollZoomLockService : IDisposable
             _activeXournalHwnd = fgHwnd;
             _touchShield.SetRulerActive(_rulerActive);
             _touchShield.ActivateForWindow(fgHwnd, _scrollbarOnLeft);
+            if (_bridge is not null)
+                _ = Task.Run(() => _bridge.SyncStateAsync(fgHwnd));
         }
         return Task.CompletedTask;
     }

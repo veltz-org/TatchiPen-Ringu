@@ -43,12 +43,14 @@ public sealed class TouchShieldWindow : IDisposable
 
     private readonly Dispatcher _dispatcher;
     private readonly Win32.WinEventDelegate _locationEventProc;
+    private readonly DispatcherTimer _mousePassThroughExpireTimer;
 
     private IntPtr _canvasHwnd;
     private IntPtr _vertScrollbarHwnd;
     private IntPtr _horizScrollbarHwnd;
     private IntPtr _targetXournalHwnd;
     private IntPtr _locationHook;
+    private IntPtr _moveSizeHook;
 
     private bool _active;
     private bool _penInRange;
@@ -73,6 +75,25 @@ public sealed class TouchShieldWindow : IDisposable
     {
         _dispatcher = dispatcher;
         _locationEventProc = OnTargetLocationChanged;
+        _mousePassThroughExpireTimer = new DispatcherTimer(DispatcherPriority.Send, _dispatcher)
+        {
+            Interval = TimeSpan.FromMilliseconds(360)
+        };
+        _mousePassThroughExpireTimer.Tick += (_, _) =>
+        {
+            _mousePassThroughExpireTimer.Stop();
+            if (_active && !_disposed)
+                ApplyPassThroughStateFast();
+        };
+    }
+
+    public void RefreshBounds()
+    {
+        if (!_active || _disposed) return;
+        if (_dispatcher.CheckAccess())
+            SyncBoundsToTarget();
+        else
+            _dispatcher.BeginInvoke(SyncBoundsToTarget);
     }
 
     public void ActivateForWindow(IntPtr xournalHwnd, bool scrollbarOnLeft = false)
@@ -143,10 +164,27 @@ public sealed class TouchShieldWindow : IDisposable
 
     public void NotifyRealMouseMoved(long nowMs)
     {
-        _mousePassThroughUntilMs = nowMs + 700;
+        _mousePassThroughUntilMs = nowMs + 340;
         if (!_active || _disposed) return;
         if (!_canvasCurrentlyTransparent || !_scrollbarsCurrentlyTransparent)
             ApplyPassThroughStateFast();
+
+        // CRITICAL: Always re-arm the shield automatically once real mouse movement stops,
+        // so WS_EX_TRANSPARENT NEVER stays stuck ON!
+        if (_dispatcher.CheckAccess())
+        {
+            _mousePassThroughExpireTimer.Stop();
+            _mousePassThroughExpireTimer.Start();
+        }
+        else
+        {
+            _dispatcher.BeginInvoke(() =>
+            {
+                if (_disposed) return;
+                _mousePassThroughExpireTimer.Stop();
+                _mousePassThroughExpireTimer.Start();
+            });
+        }
     }
 
     /// <summary>
@@ -182,6 +220,7 @@ public sealed class TouchShieldWindow : IDisposable
 
     private void DeactivateOnUiThread()
     {
+        _mousePassThroughExpireTimer.Stop();
         UninstallLocationHook();
         HideAllShieldWindows();
     }
@@ -332,6 +371,11 @@ public sealed class TouchShieldWindow : IDisposable
             case Win32.WM_GESTURE:
             case Win32.WM_MOUSEWHEEL:
             case Win32.WM_MOUSEHWHEEL:
+            case Win32.WM_LBUTTONDOWN:
+            case Win32.WM_LBUTTONUP:
+            case Win32.WM_RBUTTONDOWN:
+            case Win32.WM_RBUTTONUP:
+            case Win32.WM_MOUSEMOVE:
                 return IntPtr.Zero;
         }
 
@@ -385,10 +429,10 @@ public sealed class TouchShieldWindow : IDisposable
 
         var (_, scaleX, scaleY) = Win32.GetMonitorMetricsAt(topLeft.X + clientRect.Width / 2, topLeft.Y + clientRect.Height / 2);
 
-        // Keep top toolbar accessible (~102 DIP) while shielding the entire canvas and scrollbar edges
-        int topInset = Math.Min((int)Math.Round(102 * scaleY), clientRect.Height / 4);
-        int vertBarW = Math.Clamp((int)Math.Round(28 * scaleX), 18, 48);
-        int horizBarH = Math.Clamp((int)Math.Round(26 * scaleY), 16, 44);
+        // Keep top toolbar accessible (~98 DIP) while shielding the entire canvas and generous side/bottom scrollbar edges
+        int topInset = Math.Min((int)Math.Round(98 * scaleY), clientRect.Height / 4);
+        int vertBarW = Math.Clamp((int)Math.Round(36 * scaleX), 22, 56);
+        int horizBarH = Math.Clamp((int)Math.Round(34 * scaleY), 20, 52);
 
         int contentTop = topLeft.Y + topInset;
         int contentH = Math.Max(40, clientRect.Height - topInset);
@@ -427,6 +471,15 @@ public sealed class TouchShieldWindow : IDisposable
             pid,
             tid,
             Win32.WINEVENT_OUTOFCONTEXT | Win32.WINEVENT_SKIPOWNPROCESS);
+
+        _moveSizeHook = Win32.SetWinEventHook(
+            Win32.EVENT_SYSTEM_MOVESIZEEND,
+            Win32.EVENT_SYSTEM_MOVESIZEEND,
+            IntPtr.Zero,
+            _locationEventProc,
+            pid,
+            tid,
+            Win32.WINEVENT_OUTOFCONTEXT | Win32.WINEVENT_SKIPOWNPROCESS);
     }
 
     private void UninstallLocationHook()
@@ -436,11 +489,18 @@ public sealed class TouchShieldWindow : IDisposable
             try { Win32.UnhookWinEvent(_locationHook); } catch { }
             _locationHook = IntPtr.Zero;
         }
+        if (_moveSizeHook != IntPtr.Zero)
+        {
+            try { Win32.UnhookWinEvent(_moveSizeHook); } catch { }
+            _moveSizeHook = IntPtr.Zero;
+        }
     }
 
     private void OnTargetLocationChanged(IntPtr hWinEventHook, uint eventType, IntPtr hwnd, int idObject, int idChild, uint dwEventThread, uint dwmsEventTime)
     {
-        if (!_active || hwnd != _targetXournalHwnd || idObject != Win32.OBJID_WINDOW)
+        if (!_active || hwnd != _targetXournalHwnd)
+            return;
+        if (eventType == Win32.EVENT_OBJECT_LOCATIONCHANGE && idObject != Win32.OBJID_WINDOW)
             return;
         SyncBoundsToTarget();
     }

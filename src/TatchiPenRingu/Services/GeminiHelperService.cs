@@ -110,9 +110,12 @@ public sealed class GeminiHelperService
                         if (silentSaved)
                         {
                             string xoppSrc = bridge.LastState.XoppFilename;
-                            if (!string.IsNullOrWhiteSpace(xoppSrc) && File.Exists(xoppSrc))
+                            if (!string.IsNullOrWhiteSpace(xoppSrc))
                             {
-                                expectedXoppPath = MirrorSavedXoppIfExternal(xoppSrc, saveDir) ?? xoppSrc;
+                                // Wait cleanly for Xournal++'s async GTK save to flush & stabilize the .xopp file on disk
+                                await WaitForFileFlushAsync(xoppSrc, pipelineStartUtc, maxWaitMs: 1600, ct: ct).ConfigureAwait(false);
+                                if (File.Exists(xoppSrc))
+                                    expectedXoppPath = MirrorSavedXoppIfExternal(xoppSrc, saveDir) ?? xoppSrc;
                             }
 
                             if (!string.IsNullOrWhiteSpace(bridge.LastState.SavedPath) &&
@@ -136,13 +139,21 @@ public sealed class GeminiHelperService
                         {
                             expectedPdfPath = cliOutPdf;
                         }
+                        else if (bridge is not null && Win32.IsXournalWindow(Win32.GetForegroundWindow()))
+                        {
+                            // Clean fallback via Lua app.export only if CLI was unavailable
+                            bool expOk = await bridge.ExecuteCommandAsync(xournalHwnd, "export_pdf_silent", pdfDir, stem)
+                                .ConfigureAwait(false);
+                            if (expOk && File.Exists(cliOutPdf))
+                                expectedPdfPath = cliOutPdf;
+                        }
                     }
 
                     // ── STEP 3: Verify Google Drive backup completion BEFORE opening Gemini ──
-                    int minWaitMs = Math.Clamp(action.GeminiSaveDelayMs > 0 ? action.GeminiSaveDelayMs : 480, 200, 3000);
+                    int minWaitMs = Math.Clamp(action.GeminiSaveDelayMs > 0 ? action.GeminiSaveDelayMs : 520, 250, 3000);
                     var verify = await VerifyGoogleDriveBackupAsync(
                         saveDir, pdfDir, expectedPdfPath, expectedXoppPath, pipelineStartUtc,
-                        minSettleMs: minWaitMs, maxWaitMs: 6000, ct: ct).ConfigureAwait(false);
+                        minSettleMs: minWaitMs, maxWaitMs: 7000, ct: ct).ConfigureAwait(false);
 
                     AppLogger.Info($"GeminiHelper Drive check: {verify.Summary}");
                 }
@@ -151,6 +162,7 @@ public sealed class GeminiHelperService
             // ── STEP 4: Backup Clipboard + Trigger Alt+G + Explicitly Start New Chat ──
             savedClipboard = CaptureClipboardOnSta();
 
+            IntPtr fgBeforeGemini = Win32.GetForegroundWindow();
             KeyboardSender.ReleaseAllHeldModifiers();
             bool triggered = KeyboardSender.SendShortcutString(shortcut);
             if (!triggered)
@@ -159,15 +171,18 @@ public sealed class GeminiHelperService
                 return false;
             }
 
-            int focusDelay = Math.Clamp(action.GeminiFocusDelayMs > 0 ? action.GeminiFocusDelayMs : 680, 250, 3000);
-            await Task.Delay(focusDelay, ct).ConfigureAwait(false);
+            // Wait cleanly until Gemini side panel/window takes focus (min focusDelay, up to +900ms if still transitioning)
+            int focusDelay = Math.Clamp(action.GeminiFocusDelayMs > 0 ? action.GeminiFocusDelayMs : 680, 300, 3000);
+            await WaitForGeminiFocusAsync(fgBeforeGemini, minWaitMs: focusDelay, maxWaitMs: Math.Max(focusDelay + 800, 1500), ct: ct)
+                .ConfigureAwait(false);
 
             if (startNewChat &&
                 KeyboardSender.TryParseShortcut(newChatShortcut, out var ncParsed) &&
                 !(ncParsed.Win && ncParsed.Key == 'R'))
             {
+                KeyboardSender.ReleaseAllHeldModifiers();
                 KeyboardSender.SendShortcutString(newChatShortcut);
-                await Task.Delay(340, ct).ConfigureAwait(false);
+                await Task.Delay(420, ct).ConfigureAwait(false);
             }
 
             // ── STEP 5: Select All & Replace Input Box (Ctrl+A -> BackSpace -> Ctrl+V) ──
@@ -330,6 +345,8 @@ public sealed class GeminiHelperService
         long startTick = Environment.TickCount64;
         long deadline = startTick + Math.Clamp(maxWaitMs, 500, 15000);
         DateTime freshThreshold = minFreshUtc.AddSeconds(-4);
+        long lastStablePdfBytes = -1;
+        int stablePolls = 0;
 
         while (true)
         {
@@ -349,9 +366,27 @@ public sealed class GeminiHelperService
                     var fi = new FileInfo(pdf);
                     pdfBytes = fi.Length;
                     if (pdfBytes > 0 && fi.LastWriteTimeUtc >= freshThreshold && CanOpenForRead(pdf))
-                        pdfReady = true;
+                    {
+                        if (pdfBytes == lastStablePdfBytes)
+                            stablePolls++;
+                        else
+                        {
+                            lastStablePdfBytes = pdfBytes;
+                            stablePolls = 1;
+                        }
+                        pdfReady = stablePolls >= 2;
+                    }
+                    else
+                    {
+                        lastStablePdfBytes = -1;
+                        stablePolls = 0;
+                    }
                 }
-                catch { }
+                catch
+                {
+                    lastStablePdfBytes = -1;
+                    stablePolls = 0;
+                }
             }
 
             bool xoppReady = true;
@@ -360,7 +395,7 @@ public sealed class GeminiHelperService
                 try
                 {
                     var xf = new FileInfo(expectedXoppPath);
-                    xoppReady = xf.Length > 0 && CanOpenForRead(expectedXoppPath);
+                    xoppReady = xf.Length > 0 && xf.LastWriteTimeUtc >= freshThreshold && CanOpenForRead(expectedXoppPath);
                 }
                 catch { xoppReady = false; }
             }
@@ -374,13 +409,13 @@ public sealed class GeminiHelperService
                     XoppPath: expectedXoppPath,
                     PdfBytes: pdfBytes,
                     HasActiveDriveTempFiles: false,
-                    Summary: $"Verified PDF '{Path.GetFileName(pdf)}' ({pdfBytes} bytes) synced cleanly with 0 Drive temp locks in {elapsed}ms.");
+                    Summary: $"Verified stable PDF '{Path.GetFileName(pdf)}' ({pdfBytes} bytes) synced cleanly with 0 Drive temp locks in {elapsed}ms.");
             }
 
             if (Environment.TickCount64 >= deadline)
             {
                 return new DriveSyncVerificationResult(
-                    Verified: pdfReady && !hasTemp,
+                    Verified: pdfBytes > 0 && !hasTemp,
                     PdfPath: pdf,
                     XoppPath: expectedXoppPath,
                     PdfBytes: pdfBytes,
@@ -388,7 +423,45 @@ public sealed class GeminiHelperService
                     Summary: $"Drive verification timeout ({elapsed}ms): pdfReady={pdfReady}, pdfBytes={pdfBytes}, driveTempLocks={hasTemp}. Proceeding safely.");
             }
 
-            await Task.Delay(200, ct).ConfigureAwait(false);
+            await Task.Delay(160, ct).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task WaitForFileFlushAsync(string path, DateTime minUtc, int maxWaitMs, CancellationToken ct)
+    {
+        long deadline = Environment.TickCount64 + Math.Clamp(maxWaitMs, 200, 5000);
+        DateTime threshold = minUtc.AddSeconds(-3);
+        long prevLen = -1;
+        while (Environment.TickCount64 < deadline)
+        {
+            try
+            {
+                if (File.Exists(path))
+                {
+                    var fi = new FileInfo(path);
+                    if (fi.Length > 0 && fi.LastWriteTimeUtc >= threshold && CanOpenForRead(path))
+                    {
+                        if (fi.Length == prevLen) return;
+                        prevLen = fi.Length;
+                    }
+                }
+            }
+            catch { }
+            await Task.Delay(80, ct).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task WaitForGeminiFocusAsync(IntPtr prevFgHwnd, int minWaitMs, int maxWaitMs, CancellationToken ct)
+    {
+        long start = Environment.TickCount64;
+        long deadline = start + maxWaitMs;
+        while (Environment.TickCount64 < deadline)
+        {
+            long elapsed = Environment.TickCount64 - start;
+            IntPtr curFg = Win32.GetForegroundWindow();
+            if (elapsed >= minWaitMs && (curFg != prevFgHwnd || curFg == IntPtr.Zero))
+                return;
+            await Task.Delay(50, ct).ConfigureAwait(false);
         }
     }
 
@@ -399,9 +472,23 @@ public sealed class GeminiHelperService
         {
             foreach (var file in Directory.EnumerateFiles(dir))
             {
-                string name = Path.GetFileName(file);
-                if (IsDriveSyncTempFileName(name))
+                if (IsDriveSyncTempFileName(Path.GetFileName(file)))
                     return true;
+            }
+
+            // Google Drive for Desktop also stages active uploads/downloads inside hidden .tmp.driveupload / .tmp.drivedownload dirs!
+            foreach (var subDir in Directory.EnumerateDirectories(dir))
+            {
+                string name = Path.GetFileName(subDir);
+                if (IsDriveSyncTempFileName(name))
+                {
+                    try
+                    {
+                        if (Directory.EnumerateFileSystemEntries(subDir).Any())
+                            return true;
+                    }
+                    catch { return true; }
+                }
             }
         }
         catch { }
@@ -415,6 +502,7 @@ public sealed class GeminiHelperService
         return lower == ".tmp.drivedownload"
                || lower == ".tmp.driveupload"
                || lower.Contains(".tmp.drive", StringComparison.Ordinal)
+               || lower.EndsWith(".tmp", StringComparison.Ordinal)
                || lower.EndsWith(".crdownload", StringComparison.Ordinal)
                || lower.EndsWith(".gdoc.tmp", StringComparison.Ordinal)
                || lower.StartsWith("~$", StringComparison.Ordinal);

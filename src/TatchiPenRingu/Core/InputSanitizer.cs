@@ -23,7 +23,7 @@ public static partial class InputSanitizer
         "select_rect", "select_lasso", "select_object", "select_all", "vertical_space", "hand",
         "text", "latex",
         "undo", "redo", "cut", "copy", "paste", "delete_selection",
-        "save", "silent_save", "export_pdf", "toggle_fullscreen",
+        "save", "silent_save", "export_pdf", "export_pdf_silent", "toggle_fullscreen",
         "page_new_after", "page_new_before", "page_duplicate", "page_move_up", "page_move_down", "page_delete",
         "page_prev", "page_next", "toggle_sidebar", "page_bg",
         "layer_new", "layer_next", "layer_prev",
@@ -157,7 +157,8 @@ public static partial class InputSanitizer
             return false;
         }
 
-        if (cmd.Trim().Equals("silent_save", StringComparison.OrdinalIgnoreCase))
+        if (cmd.Trim().Equals("silent_save", StringComparison.OrdinalIgnoreCase) ||
+            cmd.Trim().Equals("export_pdf_silent", StringComparison.OrdinalIgnoreCase))
         {
             if (!string.IsNullOrWhiteSpace(arg1) && !TryValidateAutoSaveFolder(arg1, out _, out error))
                 return false;

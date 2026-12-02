@@ -84,7 +84,7 @@ public sealed class XournalBridgeService
                 return true;
             }
 
-            if (cmd is "sync" or "restore_viewport" or "silent_save")
+            if (cmd is "sync" or "restore_viewport" or "silent_save" or "export_pdf_silent")
                 return false;
 
             AppLogger.Warn($"TatchiPenRinguBridge did not ack '{cmd}' after retry; using built-in Xournal++ shortcut fallback.");

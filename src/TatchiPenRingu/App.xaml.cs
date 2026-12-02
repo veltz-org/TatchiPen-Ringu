@@ -10,6 +10,16 @@ namespace TatchiPenRingu;
 
 public partial class App : Application
 {
+    static App()
+    {
+        try
+        {
+            // Enforce true Per-Monitor DPI v2 BEFORE any WPF/Win32 window is created (0 WFO0003 warnings!)
+            Win32.SetProcessDpiAwarenessContext(Win32.DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+            System.Windows.Forms.Application.SetHighDpiMode(System.Windows.Forms.HighDpiMode.PerMonitorV2);
+        }
+        catch { }
+    }
     private SingleInstanceGuard? _instanceGuard;
     private AppSettings? _settings;
     private List<RingMainItem> _ringLayout = [];
@@ -101,11 +111,12 @@ public partial class App : Application
         _updater = new AutoUpdateService();
 
         _inputHook = new InputHookService(Dispatcher, _settings);
-        _scrollLock = new ScrollZoomLockService(_settings, _inputHook, Dispatcher);
+        _scrollLock = new ScrollZoomLockService(_settings, _inputHook, Dispatcher, _bridge);
         await _scrollLock.InitializeAsync();
 
         _ringWindow = new ActionRingWindow(_settings, _ringLayout);
         _ringWindow.ActionSelected += OnRingActionSelected;
+        _ringWindow.NativePenPointerObserved += (sx, sy, ts) => _inputHook?.RecordNativePenScreenPosition(sx, sy, ts);
         _ringWindow.RingDismissed += reason =>
         {
             if (_inputHook is not null)
@@ -312,7 +323,14 @@ public partial class App : Application
         _inputHook.RingOverlayHwnd = _ringWindow.Hwnd;
         _triggerCount++;
         _mainWindow?.RecordTrigger();
-        AppLogger.Info($"Ring opened (reason={reason}, demo={isDemo}, xournalTarget={Win32.IsXournalWindow(fgHwnd)})");
+        bool isXournal = Win32.IsXournalWindow(fgHwnd);
+        if (isXournal && !isDemo)
+        {
+            // Non-blocking background state sync so ON badges (Fill, Setsquare, Compass, Shape Rec, Line Style)
+            // reflect even changes the user clicked directly on Xournal++'s own toolbar!
+            _ = Task.Run(() => _bridge.SyncStateAsync(fgHwnd));
+        }
+        AppLogger.Info($"Ring opened (reason={reason}, demo={isDemo}, xournalTarget={isXournal})");
     }
 
     private void ShowTestRingAtCursor()

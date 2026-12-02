@@ -66,6 +66,7 @@ public sealed class HidPenMonitor : IDisposable
     private bool _disposed;
     private bool _hotkeyRegistered;
     private bool _touchWasDown;
+    private long _lastTouchEndedMs;
     private bool _hasLastPenNorm;
     private double _lastPenNormX;
     private double _lastPenNormY;
@@ -80,6 +81,8 @@ public sealed class HidPenMonitor : IDisposable
     public bool IsRegistered { get; private set; }
     public bool IsTouchMonitorRegistered { get; private set; }
     public bool IsFallbackHotkeyRegistered => _hotkeyRegistered;
+    public bool IsTouchContactActive => _touchWasDown;
+    public long LastTouchEndedMs => _lastTouchEndedMs;
     public IReadOnlyCollection<ushort> ObservedButtonUsages => _observedButtonUsages;
 
     public void Start(bool registerFallbackHotkey = true)
@@ -301,6 +304,7 @@ public sealed class HidPenMonitor : IDisposable
                         if (_touchWasDown && !anyTouchTip)
                         {
                             _touchWasDown = false;
+                            _lastTouchEndedMs = nowMs;
                             FingerTouchEnded?.Invoke();
                         }
                         else if (anyTouchTip)

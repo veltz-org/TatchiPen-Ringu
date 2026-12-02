@@ -58,7 +58,10 @@ public static class Win32
     public const int WM_ENTERSIZEMOVE = 0x0231;
     public const int WM_HOTKEY = 0x0312;
     public const int WM_MOUSEACTIVATE = 0x0021;
+    public const int WM_SETICON = 0x0080;
     public const int WM_NCHITTEST = 0x0084;
+    public const int ICON_SMALL = 0;
+    public const int ICON_BIG = 1;
     public const uint WS_POPUP = 0x80000000;
     public const uint LWA_ALPHA = 0x00000002;
     public const int MA_NOACTIVATE = 3;
@@ -164,6 +167,7 @@ public static class Win32
 
     // WinEventHook
     public const uint EVENT_SYSTEM_FOREGROUND = 0x0003;
+    public const uint EVENT_SYSTEM_MOVESIZEEND = 0x000B;
     public const uint EVENT_OBJECT_LOCATIONCHANGE = 0x800B;
     public const int OBJID_WINDOW = 0;
     public const uint WINEVENT_OUTOFCONTEXT = 0x0000;
@@ -820,6 +824,11 @@ public static class Win32
 
     [DllImport("user32.dll")]
     public static extern bool IsWindowEnabled(IntPtr hWnd);
+
+    public static readonly IntPtr DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = new(-4);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool SetProcessDpiAwarenessContext(IntPtr value);
 
     public sealed record RunningAppInfo(string ProcessName, string WindowTitle);
 
