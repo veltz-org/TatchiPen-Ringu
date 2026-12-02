@@ -580,7 +580,7 @@ public static class DefaultRingLayout
             DirectAction = new RingAction { Kind = RingActionKind.TextToolWithOptionalKeyboard, Command = "text", ForceCompactKeyboard = true },
             SubItems =
             [
-                new RingSubItem { Id = "txt_only", Label = "Text Only (No Kbd)", IconKey = "text_only", AccentHex = "#60A5FA", Action = new RingAction { Command = "text" } },
+                new RingSubItem { Id = "txt_kbd_only", Label = "Compact Keyboard", IconKey = "keyboard", AccentHex = "#60A5FA", Action = new RingAction { Kind = RingActionKind.OpenCompactKeyboard } },
                 new RingSubItem { Id = "txt_latex", Label = "LaTeX Formula", IconKey = "latex", AccentHex = "#60A5FA", Action = new RingAction { Command = "latex" } },
                 new RingSubItem
                 {

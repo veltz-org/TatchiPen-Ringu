@@ -671,6 +671,8 @@ internal static class Program
 
         var text = items.First(i => i.Id == "text");
         Assert(text.DirectAction.Kind == RingActionKind.TextToolWithOptionalKeyboard && text.DirectAction.ForceCompactKeyboard, "Text (T) must switch to Text and open Compact Keyboard");
+        Assert(text.SubItems.Any(s => s.Id == "txt_kbd_only" && s.Action.Kind == RingActionKind.OpenCompactKeyboard && s.IconKey == "keyboard"), "Text (T) sub-menu must have the Keyboard-only button");
+        Assert(!text.SubItems.Any(s => s.Id == "txt_only"), "Old Text Only (No Kbd) sub-item must be replaced by Keyboard-only button");
 
         var gemini = items.First(i => i.Id == "gemini");
         Assert(gemini.DirectAction.Kind == RingActionKind.GeminiHomeworkHelper && gemini.DirectAction.SaveBeforeGemini && gemini.DirectAction.GeminiShortcut == "Alt+G", "Gemini AI must use silent auto-save + Alt+G");
